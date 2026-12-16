@@ -335,3 +335,32 @@ MIT — see [LICENSE](LICENSE).
 <!-- rebuild nudge -->
 
 <!-- rebuild nudge -->
+
+## Getting found by Google
+
+The site ships with everything a crawler looks for:
+
+| File | What it does |
+|---|---|
+| `robots.txt` | Lets every crawler in, and points at the sitemap |
+| `sitemap.xml` | All seven pages, with priority and change frequency |
+| `sitemap.txt` | The same list in plain text |
+| `og-image.png` | The 1200x630 card shown when a link is shared |
+| `favicon.svg` + PNGs | Tab icon at every size, plus the iOS home screen icon |
+
+Every page also carries a canonical URL, a description, Open Graph and Twitter
+tags, and `VideoGame` structured data, so a search result can show the game's
+name, that it is free, and that it runs in a browser.
+
+### The one step only you can do
+
+1. Open [Google Search Console](https://search.google.com/search-console) and
+   add a **URL prefix** property for `https://bajrangteam.github.io/khelo/`.
+2. Verify it. The easiest way is the HTML tag: copy the
+   `<meta name="google-site-verification" ...>` line Google gives you and paste
+   it into `index.html` where it says *Google Search Console*.
+3. Submit `https://bajrangteam.github.io/khelo/sitemap.xml` under **Sitemaps**.
+
+Indexing usually takes a few days. Bing has the same flow at
+[Bing Webmaster Tools](https://www.bing.com/webmasters).
+

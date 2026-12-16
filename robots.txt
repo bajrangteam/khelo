@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# nothing here needs hiding - every page is a game people should find
+Sitemap: https://bajrangteam.github.io/khelo/sitemap.xml
