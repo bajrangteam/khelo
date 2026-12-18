@@ -833,52 +833,62 @@ def _band(r):
     return _BAND_Y[r], _BAND_Y[r + 1], _BAND_W[r], _BAND_W[r + 1]
 
 
+def _b3():
+    """The 3D board module, when the page has one."""
+    if not JS:
+        return None
+    try:
+        return getattr(window, "kheloBoard3D", None)
+    except Exception:
+        return None
+
+
+def _board_image():
+    """The rendered board for the current position, or None."""
+    b3 = _b3()
+    if b3 is None:
+        return None
+    try:
+        key = "".join(board) + "|" + str(theme)
+        return b3.render("".join(board), key)
+    except Exception:
+        return None
+
+
 def _quad(sq):
-    """The four corners of a square, as the tilt makes it appear."""
-    f, r = _filerank(sq)
-    y0, y1, w0, w1 = _band(r)
-    cx = BX + BOARD / 2.0
-    u0, u1 = f / 8.0, (f + 1) / 8.0
-    return [
-        (cx - w0 + 2 * w0 * u0, y0), (cx - w0 + 2 * w0 * u1, y0),
-        (cx - w1 + 2 * w1 * u1, y1), (cx - w1 + 2 * w1 * u0, y1),
-    ]
+    """The four screen corners of a square."""
+    b3 = _b3()
+    if b3 is not None:
+        try:
+            q = b3.quad(sq)
+            if q is not None:
+                return [(float(p[0]), float(p[1])) for p in q.to_py()]
+        except Exception:
+            pass
+    return []
 
 
 def _piece_pos(sq):
-    """Where to put a piece: centre, and how big, for its square."""
-    f, r = _filerank(sq)
-    y0, y1, w0, w1 = _band(r)
-    w = (w0 + w1) / 2.0
-    cx = BX + BOARD / 2.0 + ((f + 0.5) / 8.0 - 0.5) * 2 * w
-    # the picture already carries a little air around the piece, so the
-    # square height is the size to draw it at, not more
-    h = y1 - y0
-    cy = y0 + h * 0.52
-    return cx, cy, h * 0.88
+    """Kept for the tests: where a piece sits, from the projected square."""
+    pts = _quad(sq)
+    if not pts:
+        f, r = _filerank(sq)
+        return BX + (f + 0.5) * CELL, BY + (r + 0.5) * CELL, CELL
+    cx = sum(p[0] for p in pts) / 4.0
+    cy = sum(p[1] for p in pts) / 4.0
+    h = max(p[1] for p in pts) - min(p[1] for p in pts)
+    return cx, cy, h
 
 
 def _sq_at(x, y):
-    """Which square is under a finger, once the tilt is undone."""
-    if not _BAND_Y:
-        return -1
-    if y < _BAND_Y[0] or y > _BAND_Y[-1]:
-        return -1
-    r = 0
-    for i in range(8):
-        if _BAND_Y[i] <= y <= _BAND_Y[i + 1]:
-            r = i
-            break
-    y0, y1, w0, w1 = _band(r)
-    t = (y - y0) / max(0.001, (y1 - y0))
-    w = w0 + (w1 - w0) * t
-    cx = BX + BOARD / 2.0
-    u = (x - (cx - w)) / max(0.001, 2 * w)
-    if u < 0 or u > 1:
-        return -1
-    f = int(u * 8)
-    f = max(0, min(7, f))
-    return r * 8 + f
+    """Which square is under a finger."""
+    b3 = _b3()
+    if b3 is not None:
+        try:
+            return int(b3.squareAt(x, y))
+        except Exception:
+            pass
+    return -1
 
 
 def _hit(rect, x, y):
@@ -1276,23 +1286,40 @@ def _paint_board():
 # the playing screen
 # ---------------------------------------------------------------------------
 
+def _board_bounds():
+    """Where the board actually is on screen, from the 3D projection."""
+    xs = []
+    ys = []
+    for sq in (0, 7, 56, 63):
+        for (px, py) in _quad(sq):
+            xs.append(px)
+            ys.append(py)
+    if not xs:
+        return BX, BY, BX + BOARD, BY + BOARD
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def _side_buttons():
-    """Undo, hint and menu, laid out for the current shape of the screen."""
+    """Undo, hint, restart and menu, placed clear of the board."""
     global BTN_UNDO, BTN_HINT, BTN_MENU, BTN_RESTART
     s = 40.0 * UI
+    left, top, right, bottom = _board_bounds()
+
     if PORTRAIT:
-        # along the bottom edge of the screen, clear of the status line
+        # a row along the bottom of the screen, out of the way of the board
         y = H - s - 10.0 * UI
-        BTN_MENU = (BX, y, s, s)
-        BTN_RESTART = (BX + s + 8 * UI, y, s, s)
-        BTN_UNDO = (BX + BOARD - s, y, s, s)
-        BTN_HINT = (BX + BOARD - s * 2 - 8 * UI, y, s, s)
-    else:
-        x = BX + BOARD + 14 * UI
-        BTN_MENU = (x, BY, s, s)
-        BTN_RESTART = (x, BY + s + 8 * UI, s, s)
-        BTN_HINT = (x, BY + BH - s * 2 - 8 * UI, s, s)
-        BTN_UNDO = (x, BY + BH - s, s, s)
+        BTN_MENU = (left, y, s, s)
+        BTN_RESTART = (left + s + 8 * UI, y, s, s)
+        BTN_UNDO = (right - s, y, s, s)
+        BTN_HINT = (right - s * 2 - 8 * UI, y, s, s)
+        return
+
+    # landscape: a column down the right-hand side
+    x = min(right + 16 * UI, W - s - 8 * UI)
+    BTN_MENU = (x, max(top, 8 * UI), s, s)
+    BTN_RESTART = (x, max(top, 8 * UI) + s + 8 * UI, s, s)
+    BTN_UNDO = (x, min(bottom, H - 8 * UI) - s, s, s)
+    BTN_HINT = (x, min(bottom, H - 8 * UI) - s * 2 - 8 * UI, s, s)
 
 
 def _btn(rect, icon, on):
@@ -1334,7 +1361,8 @@ def _stroke_quad(pts, colour, width):
 def draw_play():
     _side_buttons()
     th = _theme()
-    ctx.drawImage(_paint_board(), 0, 0, W, H)
+    img = _board_image()
+    ctx.drawImage(img if img is not None else _paint_board(), 0, 0, W, H)
 
     # the last move: a soft blue wash
     if last_move:
@@ -1381,27 +1409,29 @@ def draw_play():
         for sq_i in hint_move:
             _stroke_quad(_quad(sq_i), "rgba(90,200,255,0.95)", max(2.0, CELL * 0.07))
 
-    # the pieces, sized by how far away their rank is
-    for i, p in enumerate(board):
-        if p == ".":
-            continue
-        px, py, size = _piece_pos(i)
-        _draw_piece(p, px, py, size)
-
-    _draw_captures()
+    # the pieces come with the 3D render; the flat ones are only a fallback
+    if img is None:
+        for i, p in enumerate(board):
+            if p == ".":
+                continue
+            px, py, size = _piece_pos(i)
+            _draw_piece(p, px, py, size)
+        _draw_captures()
 
     # the strip under the board
-    strip_y = _BAND_Y[-1] + max(14.0, CELL * 0.34)
+    _l, _t, _r, _b = _board_bounds()
+    # the frame reaches below the squares, so clear it before writing
+    strip_y = min(_b + max(20.0, CELL * 0.55), H - 10 * UI)
     text_y = min(strip_y, H - max(12.0, 11 * UI))
-    _txt(_level_name(), BX + 4, text_y, max(9, 12 * UI), "#efe4d4",
+    _txt(_level_name(), _l, text_y, max(9, 12 * UI), "#efe4d4",
          align="left", weight="700")
     turn_no = max(1, (len(move_log) // 2) + 1)
     who = "White" if turn == "w" else "Black"
     if stuck:
-        _txt("That piece cannot move", BX + BOARD / 2, text_y,
+        _txt("That piece cannot move", (_l + _r) / 2, text_y,
              max(9, 12 * UI), "#ff9d99", align="center", weight="700")
     else:
-        _txt("%d. %s's move" % (turn_no, who), BX + BOARD, text_y,
+        _txt("%d. %s's move" % (turn_no, who), _r, text_y,
              max(9, 12 * UI), "#e8dcc8", align="right", weight="700")
 
     _btn(BTN_MENU, _icon_menu, False)
@@ -1411,7 +1441,7 @@ def draw_play():
     _btn(BTN_UNDO, _icon_undo, False)
 
     if result:
-        cx, cy = BX + BOARD / 2, BY + BH / 2
+        cx, cy = (_l + _r) / 2, (_t + _b) / 2
         _rr(cx - BOARD * 0.36, cy - BOARD * 0.15, BOARD * 0.72, BOARD * 0.30,
             BOARD * 0.03, fill="rgba(10,8,6,0.90)",
             stroke="rgba(255,235,210,0.35)", lw=1.5)

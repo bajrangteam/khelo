@@ -1,0 +1,489 @@
+// ---------------------------------------------------------------------------
+// Khelo Chess - the board as one real 3D scene
+//
+// This follows how the 3D chess boards in the popular games are actually
+// built: a slab with a bevelled walnut frame, an 8x8 playing surface, pieces
+// standing on it that CAST REAL SHADOWS, and a single strong key light from
+// the front left. Tone mapping is ACES filmic, the shadow map is 2048 px and
+// soft, and the whole thing is rendered once per position.
+// ---------------------------------------------------------------------------
+
+const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js";
+const SQ = 1.0;                 // one square is one world unit
+const FRAME = 0.55;             // the walnut border round the playing surface
+const SLAB = 0.38;              // how thick the board is
+
+let THREE = null;
+let renderer = null, scene = null, camera = null;
+let pieceMeshes = {};           // "w:p" -> THREE.Object3D prototype
+let boardGroup = null, piecesGroup = null;
+let envMap = null;
+let lastKey = "", lastCanvas = null;
+let W = 900, H = 560, DPR = 1;
+
+// ---- piece geometry -------------------------------------------------------
+const HEIGHTS = { k: 1.00, q: 0.90, b: 0.76, n: 0.72, r: 0.62, p: 0.54 };
+
+const P = {
+  p: [
+    [0.000, 0.000], [0.300, 0.000], [0.315, 0.010], [0.315, 0.028],
+    [0.270, 0.042], [0.215, 0.062], [0.180, 0.090],
+    [0.150, 0.130], [0.132, 0.180], [0.126, 0.230],
+    [0.140, 0.255], [0.168, 0.272], [0.172, 0.288],
+    [0.140, 0.300], [0.150, 0.322], [0.178, 0.352],
+    [0.196, 0.390], [0.196, 0.428], [0.178, 0.462],
+    [0.140, 0.492], [0.085, 0.515], [0.000, 0.525],
+  ],
+  r: [
+    [0.000, 0.000], [0.335, 0.000], [0.350, 0.012], [0.350, 0.034],
+    [0.300, 0.050], [0.250, 0.072], [0.215, 0.104],
+    [0.190, 0.150], [0.178, 0.220], [0.172, 0.360],
+    [0.180, 0.400], [0.210, 0.424], [0.216, 0.442],
+    [0.186, 0.456], [0.196, 0.478], [0.238, 0.504],
+    [0.252, 0.536], [0.252, 0.580], [0.238, 0.600],
+    [0.190, 0.612], [0.000, 0.618],
+  ],
+  b: [
+    [0.000, 0.000], [0.320, 0.000], [0.335, 0.012], [0.335, 0.032],
+    [0.288, 0.048], [0.240, 0.070], [0.205, 0.100],
+    [0.180, 0.145], [0.168, 0.200], [0.162, 0.300],
+    [0.170, 0.340], [0.200, 0.364], [0.206, 0.382],
+    [0.176, 0.396], [0.186, 0.418], [0.220, 0.446],
+    [0.212, 0.486], [0.180, 0.532], [0.150, 0.586],
+    [0.126, 0.640], [0.112, 0.686], [0.096, 0.716],
+    [0.062, 0.742], [0.000, 0.752],
+  ],
+  n: [
+    [0.000, 0.000], [0.330, 0.000], [0.345, 0.012], [0.345, 0.034],
+    [0.296, 0.050], [0.248, 0.072], [0.212, 0.104],
+    [0.188, 0.150], [0.178, 0.210], [0.176, 0.260],
+    [0.200, 0.286], [0.216, 0.306], [0.216, 0.332], [0.000, 0.332],
+  ],
+  q: [
+    [0.000, 0.000], [0.345, 0.000], [0.360, 0.012], [0.360, 0.036],
+    [0.310, 0.052], [0.258, 0.076], [0.220, 0.110],
+    [0.192, 0.160], [0.178, 0.230], [0.172, 0.420],
+    [0.182, 0.462], [0.214, 0.488], [0.222, 0.508],
+    [0.188, 0.522], [0.198, 0.546], [0.238, 0.574],
+    [0.252, 0.606], [0.256, 0.648], [0.240, 0.676],
+    [0.190, 0.694], [0.130, 0.706], [0.000, 0.712],
+  ],
+  k: [
+    [0.000, 0.000], [0.360, 0.000], [0.376, 0.012], [0.376, 0.038],
+    [0.322, 0.055], [0.268, 0.080], [0.228, 0.116],
+    [0.198, 0.168], [0.184, 0.240], [0.178, 0.450],
+    [0.188, 0.494], [0.222, 0.522], [0.230, 0.542],
+    [0.196, 0.556], [0.206, 0.582], [0.248, 0.612],
+    [0.262, 0.646], [0.266, 0.690], [0.248, 0.720],
+    [0.196, 0.740], [0.140, 0.752], [0.000, 0.758],
+  ],
+};
+
+const KNIGHT_HEAD = [
+  [-0.28, 0.00], [0.26, 0.00], [0.29, 0.06], [0.30, 0.16],
+  [0.29, 0.28], [0.27, 0.38], [0.24, 0.46],
+  [0.19, 0.53], [0.12, 0.58], [0.06, 0.63], [0.02, 0.70],
+  [-0.04, 0.62], [-0.12, 0.57], [-0.20, 0.51],
+  [-0.31, 0.45], [-0.38, 0.38], [-0.34, 0.31],
+  [-0.25, 0.28], [-0.20, 0.23], [-0.18, 0.15],
+  [-0.22, 0.07], [-0.26, 0.02],
+];
+
+function smooth2(points, steps) {
+  const out = [];
+  const n = points.length;
+  const get = (i) => points[Math.max(0, Math.min(n - 1, i))];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = get(i - 1), p1 = get(i), p2 = get(i + 1), p3 = get(i + 2);
+    for (let t = 0; t < steps; t++) {
+      const u = t / steps, u2 = u * u, u3 = u2 * u;
+      const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * u +
+                (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * u2 +
+                (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * u3);
+      const y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * u +
+                (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * u2 +
+                (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * u3);
+      out.push([x, y]);
+    }
+  }
+  out.push(points[n - 1]);
+  return out;
+}
+
+function buildPiece(kind) {
+  const g = new THREE.Group();
+
+  if (kind === "n") {
+    g.add(new THREE.Mesh(lathe(P.n), null));
+    const pts = KNIGHT_HEAD.map(([x, y]) => [x * 1.05, y * 0.72 + 0.30]);
+    const shape = new THREE.Shape();
+    shape.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.26, bevelEnabled: true, bevelThickness: 0.03,
+      bevelSize: 0.02, bevelSegments: 5, curveSegments: 16,
+    });
+    geo.translate(0, 0, -0.13);
+    geo.computeVertexNormals();
+    g.add(new THREE.Mesh(geo, null));
+    return g;
+  }
+
+  g.add(new THREE.Mesh(lathe(P[kind]), null));
+
+  if (kind === "r") {
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.10, 0.13, 24), null);
+      m.position.set(Math.cos(a) * 0.165, 0.605, Math.sin(a) * 0.165);
+      g.add(m);
+    }
+  } else if (kind === "b") {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.055, 24, 16), null);
+    s.position.y = 0.785;
+    g.add(s);
+  } else if (kind === "q") {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.042, 20, 14), null);
+      s.position.set(Math.cos(a) * 0.185, 0.715, Math.sin(a) * 0.185);
+      g.add(s);
+    }
+    const top = new THREE.Mesh(new THREE.SphereGeometry(0.062, 24, 16), null);
+    top.position.y = 0.745;
+    g.add(top);
+  } else if (kind === "k") {
+    const a = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.20, 0.085), null);
+    a.position.y = 0.855;
+    g.add(a);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.085, 0.085), null);
+    b.position.y = 0.895;
+    g.add(b);
+  }
+  return g;
+}
+
+function lathe(points) {
+  const v = smooth2(points, 8).map(([x, y]) => new THREE.Vector2(Math.max(0, x), y));
+  const g = new THREE.LatheGeometry(v, 96);
+  g.computeVertexNormals();
+  return g;
+}
+
+// ---- the board itself -----------------------------------------------------
+
+function woodTexture(base, dark, size) {
+  const c = document.createElement("canvas");
+  c.width = c.height = size || 512;
+  const g = c.getContext("2d");
+  g.fillStyle = base;
+  g.fillRect(0, 0, c.width, c.height);
+  // grain: long soft strokes, so it reads as wood and not as a flat colour
+  for (let i = 0; i < 240; i++) {
+    const y = Math.random() * c.height;
+    const w = 20 + Math.random() * 180;
+    const x = Math.random() * c.width - 40;
+    g.strokeStyle = Math.random() < 0.5 ? dark : "rgba(255,255,255,0.05)";
+    g.globalAlpha = 0.03 + Math.random() * 0.06;
+    g.lineWidth = 0.6 + Math.random() * 2.2;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.bezierCurveTo(x + w * 0.3, y - 3, x + w * 0.6, y + 3, x + w, y);
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  return c;
+}
+
+function makeBoard() {
+  const g = new THREE.Group();
+  const half = 4 * SQ;
+
+  // the slab under the squares
+  const slabGeo = new THREE.BoxGeometry(half * 2 + FRAME * 2, SLAB, half * 2 + FRAME * 2);
+  const frameCanvas = woodTexture("#4a3524", "#2b1c10", 512);
+  const frameTex = new THREE.CanvasTexture(frameCanvas);
+  frameTex.colorSpace = THREE.SRGBColorSpace;
+  frameTex.wrapS = frameTex.wrapT = THREE.RepeatWrapping;
+  frameTex.repeat.set(3, 3);
+
+  const frameMat = new THREE.MeshPhysicalMaterial({
+    map: frameTex, color: 0xffffff, roughness: 0.42, metalness: 0.0,
+    clearcoat: 0.35, clearcoatRoughness: 0.30, envMapIntensity: 0.8,
+  });
+  const slab = new THREE.Mesh(slabGeo, frameMat);
+  slab.position.y = -SLAB / 2 - 0.001;
+  slab.receiveShadow = true;
+  slab.castShadow = true;
+  g.add(slab);
+
+  // the playing surface: 64 squares, cream and near-black like a real set
+  const light = new THREE.MeshPhysicalMaterial({
+    color: 0xebecd0, roughness: 0.55, metalness: 0.0,
+    clearcoat: 0.25, clearcoatRoughness: 0.45, envMapIntensity: 0.55,
+  });
+  const dark = new THREE.MeshPhysicalMaterial({
+    color: 0x2f332e, roughness: 0.50, metalness: 0.0,
+    clearcoat: 0.30, clearcoatRoughness: 0.40, envMapIntensity: 0.65,
+  });
+  const sqGeo = new THREE.PlaneGeometry(SQ, SQ);
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const m = new THREE.Mesh(sqGeo, (r + f) % 2 === 0 ? light : dark);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set((f - 3.5) * SQ, 0, (r - 3.5) * SQ);
+      m.receiveShadow = true;
+      g.add(m);
+    }
+  }
+
+  // the letters and numbers, printed on the frame
+  const lbl = document.createElement("canvas");
+  lbl.width = 1024;
+  lbl.height = 1024;
+  const lg = lbl.getContext("2d");
+  lg.clearRect(0, 0, 1024, 1024);
+  lg.fillStyle = "rgba(235,236,208,0.80)";
+  lg.textAlign = "center";
+  lg.textBaseline = "middle";
+  lg.font = "700 30px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+  const pad = (FRAME / 2) / (half * 2 + FRAME * 2) * 1024;
+  for (let i = 0; i < 8; i++) {
+    const t = ((i + 0.5) / 8) * 1024;
+    lg.fillText("ABCDEFGH"[i], t, pad * 1.05);
+    lg.fillText("ABCDEFGH"[i], t, 1024 - pad * 1.05);
+  }
+  for (let i = 0; i < 8; i++) {
+    const t = ((i + 0.5) / 8) * 1024;
+    lg.fillText(String(8 - i), pad * 1.05, t);
+    lg.fillText(String(8 - i), 1024 - pad * 1.05, t);
+  }
+  const lblTex = new THREE.CanvasTexture(lbl);
+  lblTex.colorSpace = THREE.SRGBColorSpace;
+  lblTex.anisotropy = 8;
+  const lblGeo = new THREE.PlaneGeometry(half * 2 + FRAME * 2, half * 2 + FRAME * 2);
+  const lblMesh = new THREE.Mesh(lblGeo, new THREE.MeshBasicMaterial({
+    map: lblTex, transparent: true, depthWrite: false,
+  }));
+  lblMesh.rotation.x = -Math.PI / 2;
+  lblMesh.position.y = 0.002;
+  g.add(lblMesh);
+
+  return g;
+}
+
+// ---- the scene ------------------------------------------------------------
+
+function envTexture(rend) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext("2d");
+  const grd = g.createLinearGradient(0, 0, 0, 128);
+  grd.addColorStop(0.00, "#ffffff");
+  grd.addColorStop(0.30, "#f2eee4");
+  grd.addColorStop(0.48, "#c9c3b6");
+  grd.addColorStop(0.52, "#8d867a");
+  grd.addColorStop(0.75, "#4a453e");
+  grd.addColorStop(1.00, "#221f1c");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 128);
+  const win = g.createRadialGradient(56, 30, 4, 56, 30, 62);
+  win.addColorStop(0, "rgba(255,255,255,0.95)");
+  win.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = win;
+  g.fillRect(0, 0, 140, 90);
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(rend);
+  const env = pmrem.fromEquirectangular(tex).texture;
+  pmrem.dispose();
+  tex.dispose();
+  return env;
+}
+
+const MATERIALS = {
+  w: () => new THREE.MeshPhysicalMaterial({
+    color: 0xd8c49a, roughness: 0.42, metalness: 0.0,
+    clearcoat: 0.22, clearcoatRoughness: 0.42,
+    sheen: 0.2, sheenColor: new THREE.Color(0xfff2d8), envMapIntensity: 0.45,
+  }),
+  b: () => new THREE.MeshPhysicalMaterial({
+    color: 0x2a1e17, roughness: 0.30, metalness: 0.04,
+    clearcoat: 0.55, clearcoatRoughness: 0.25, envMapIntensity: 0.95,
+  }),
+};
+
+const raycaster = { obj: null };
+const boardPlane = { obj: null };
+
+export async function init(canvas, cssW, cssH, dpr) {
+  THREE = await import(THREE_URL);
+  W = cssW; H = cssH; DPR = Math.min(2, dpr || 1);
+
+  renderer = new THREE.WebGLRenderer({
+    canvas, alpha: true, antialias: true, preserveDrawingBuffer: true,
+  });
+  renderer.setPixelRatio(DPR);
+  renderer.setSize(W, H, false);
+  renderer.setClearColor(0x000000, 0);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  scene = new THREE.Scene();
+  envMap = envTexture(renderer);
+  scene.environment = envMap;
+
+  boardGroup = makeBoard();
+  scene.add(boardGroup);
+
+  piecesGroup = new THREE.Group();
+  scene.add(piecesGroup);
+
+  // the lights: a strong key from the front left that casts the shadows,
+  // a warm fill from the right, a cool rim from behind
+  scene.add(new THREE.AmbientLight(0xffffff, 0.26));
+
+  const key = new THREE.DirectionalLight(0xfff2dc, 2.9);
+  key.position.set(-6, 12, 7);
+  key.castShadow = true;
+  key.shadow.mapSize.width = 2048;
+  key.shadow.mapSize.height = 2048;
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.02;
+  const sc = key.shadow.camera;
+  sc.left = -8; sc.right = 8; sc.top = 8; sc.bottom = -8; sc.near = 1; sc.far = 34;
+  scene.add(key);
+
+  const fill = new THREE.DirectionalLight(0xffd9a8, 0.40);
+  fill.position.set(7, 6, 4);
+  scene.add(fill);
+
+  const rim = new THREE.DirectionalLight(0xcfe0ff, 0.85);
+  rim.position.set(1, 5, -8);
+  scene.add(rim);
+
+  camera = new THREE.PerspectiveCamera(38, W / H, 0.1, 100);
+  raycaster.obj = new THREE.Raycaster();
+  boardPlane.obj = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+  resize(W, H, DPR);
+  return true;
+}
+
+export function resize(cssW, cssH, dpr) {
+  if (!renderer) return;
+  W = cssW; H = cssH; DPR = Math.min(2, dpr || 1);
+  renderer.setPixelRatio(DPR);
+  renderer.setSize(W, H, false);
+  camera.aspect = W / H;
+
+  // frame the board: fit it by width or by height, whichever is tighter
+  const half = 4 * SQ + FRAME;
+  const elev = 0.72;                       // how far the camera looks down
+  const fov = camera.fov * Math.PI / 180;
+  const wantH = half * 2 * Math.sin(elev) + 1.5;
+  const wantW = half * 2;
+  const dV = (wantH / 2) / Math.tan(fov / 2);
+  const dH = (wantW / 2) / (Math.tan(fov / 2) * camera.aspect);
+  const dist = Math.max(dV, dH) * 1.10;
+  camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
+  camera.lookAt(0, 0, 0.15);
+  camera.updateProjectionMatrix();
+}
+
+// ---- drawing a position ---------------------------------------------------
+
+const PROTOS = {};
+const PIECE_SCALE = 1.14;
+
+function proto(kind) {
+  if (!PROTOS[kind]) PROTOS[kind] = buildPiece(kind);
+  return PROTOS[kind];
+}
+
+/**
+ * Render one position. Returns the canvas the board lives in.
+ * `key` lets us skip the work when nothing changed.
+ */
+export function render(boardString, key) {
+  if (!renderer) return null;
+  if (key === lastKey && lastCanvas) return lastCanvas;
+
+  while (piecesGroup.children.length) {
+    piecesGroup.remove(piecesGroup.children[0]);
+  }
+
+  for (let i = 0; i < 64; i++) {
+    const ch = boardString[i];
+    if (!ch || ch === ".") continue;
+    const colour = ch === ch.toUpperCase() ? "w" : "b";
+    const kind = ch.toLowerCase();
+    const mesh = proto(kind).clone(true);
+    const mat = MATERIALS[colour]();
+    mesh.traverse((o) => {
+      if (o.isMesh) {
+        o.material = mat;
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    const f = i % 8, r = Math.floor(i / 8);
+    mesh.position.set((f - 3.5) * SQ, 0, (r - 3.5) * SQ);
+    mesh.scale.setScalar(PIECE_SCALE * HEIGHTS[kind] / HEIGHTS["k"]);
+    // scale about the foot, not the middle
+    mesh.position.y = 0;
+    piecesGroup.add(mesh);
+  }
+
+  renderer.render(scene, camera);
+  lastKey = key;
+  lastCanvas = renderer.domElement;
+  return lastCanvas;
+}
+
+// ---- where things land on the screen --------------------------------------
+
+const _v = { x: null };
+
+function toScreen(x, y, z) {
+  if (!_v.x) _v.x = new THREE.Vector3();
+  _v.x.set(x, y, z).project(camera);
+  return [(_v.x.x * 0.5 + 0.5) * W, (-_v.x.y * 0.5 + 0.5) * H];
+}
+
+/** The four screen corners of a square, in order. */
+export function quad(sq) {
+  if (!camera) return null;
+  const f = sq % 8, r = Math.floor(sq / 8);
+  const x0 = (f - 4) * SQ, x1 = (f - 3) * SQ;
+  const z0 = (r - 4) * SQ, z1 = (r - 3) * SQ;
+  return [toScreen(x0, 0, z0), toScreen(x1, 0, z0),
+          toScreen(x1, 0, z1), toScreen(x0, 0, z1)];
+}
+
+/** Centre of a square on screen. */
+export function centre(sq) {
+  if (!camera) return null;
+  const f = sq % 8, r = Math.floor(sq / 8);
+  return toScreen((f - 3.5) * SQ, 0, (r - 3.5) * SQ);
+}
+
+/** Which square is under a point, by casting a ray at the board. */
+export function squareAt(px, py) {
+  if (!camera) return -1;
+  const ndc = { x: (px / W) * 2 - 1, y: -(py / H) * 2 + 1 };
+  raycaster.obj.setFromCamera(ndc, camera);
+  const hit = { x: null };
+  if (!hit.x) hit.x = new THREE.Vector3();
+  if (!raycaster.obj.ray.intersectPlane(boardPlane.obj, hit.x)) return -1;
+  const f = Math.floor(hit.x.x + 4);
+  const r = Math.floor(hit.x.z + 4);
+  if (f < 0 || f > 7 || r < 0 || r > 7) return -1;
+  return r * 8 + f;
+}
