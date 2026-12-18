@@ -46,12 +46,17 @@ const P = {
   b: [
     [0.000, 0.000], [0.320, 0.000], [0.335, 0.012], [0.335, 0.032],
     [0.288, 0.048], [0.240, 0.070], [0.205, 0.100],
-    [0.180, 0.145], [0.168, 0.200], [0.162, 0.300],
-    [0.170, 0.340], [0.200, 0.364], [0.206, 0.382],
-    [0.176, 0.396], [0.186, 0.418], [0.220, 0.446],
-    [0.212, 0.486], [0.180, 0.532], [0.150, 0.586],
-    [0.126, 0.640], [0.112, 0.686], [0.096, 0.716],
-    [0.062, 0.742], [0.000, 0.752],
+    // the stem, with a bead ring partway up
+    [0.180, 0.145], [0.168, 0.190], [0.176, 0.215],
+    [0.160, 0.240], [0.158, 0.300],
+    // the collar: a hard step out, then a hard step back
+    [0.172, 0.330], [0.212, 0.352], [0.216, 0.372],
+    [0.176, 0.384],
+    // the mitre: it bulges, then tapers to the point
+    [0.198, 0.412], [0.222, 0.452], [0.226, 0.492],
+    [0.214, 0.530], [0.190, 0.572], [0.160, 0.618],
+    [0.128, 0.664], [0.100, 0.700], [0.072, 0.726],
+    [0.000, 0.742],
   ],
   n: [
     [0.000, 0.000], [0.330, 0.000], [0.345, 0.012], [0.345, 0.034],
@@ -79,14 +84,30 @@ const P = {
   ],
 };
 
+// Traced round the outside of a Staunton knight, clockwise from the bottom
+// left: chest, throat, jaw, muzzle, nose, forehead, ear, then the mane
+// running down the back of the neck. The corners matter - an ear is a point,
+// not a curve - so this one is not passed through the spline.
 const KNIGHT_HEAD = [
-  [-0.28, 0.00], [0.26, 0.00], [0.29, 0.06], [0.30, 0.16],
-  [0.29, 0.28], [0.27, 0.38], [0.24, 0.46],
-  [0.19, 0.53], [0.12, 0.58], [0.06, 0.63], [0.02, 0.70],
-  [-0.04, 0.62], [-0.12, 0.57], [-0.20, 0.51],
-  [-0.31, 0.45], [-0.38, 0.38], [-0.34, 0.31],
-  [-0.25, 0.28], [-0.20, 0.23], [-0.18, 0.15],
-  [-0.22, 0.07], [-0.26, 0.02],
+  // bottom edge, sitting on the base
+  [-0.26, 0.00], [0.24, 0.00],
+  // up the back of the neck, with the mane notched
+  [0.28, 0.10], [0.30, 0.22], [0.29, 0.34],
+  [0.26, 0.44], [0.24, 0.50],
+  // the mane rises to the poll
+  [0.18, 0.56], [0.13, 0.62], [0.09, 0.68],
+  // the ear: up, across, down
+  [0.06, 0.78], [-0.01, 0.70],
+  // forehead sloping down to the face
+  [-0.08, 0.66], [-0.15, 0.60], [-0.21, 0.54],
+  // the nose bridge
+  [-0.29, 0.50], [-0.36, 0.47],
+  // the muzzle: out, round the end, back under
+  [-0.42, 0.45], [-0.45, 0.41], [-0.44, 0.36],
+  [-0.38, 0.33], [-0.31, 0.33],
+  // the jaw and the throat
+  [-0.25, 0.30], [-0.21, 0.25], [-0.19, 0.18],
+  [-0.22, 0.10], [-0.25, 0.04],
 ];
 
 function smooth2(points, steps) {
@@ -121,10 +142,10 @@ function buildPiece(kind) {
     for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
     shape.closePath();
     const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.26, bevelEnabled: true, bevelThickness: 0.03,
-      bevelSize: 0.02, bevelSegments: 5, curveSegments: 16,
+      depth: 0.34, bevelEnabled: true, bevelThickness: 0.030,
+      bevelSize: 0.016, bevelSegments: 3, curveSegments: 10,
     });
-    geo.translate(0, 0, -0.13);
+    geo.translate(0, 0, -0.17);
     geo.computeVertexNormals();
     g.add(new THREE.Mesh(geo, null));
     return g;
@@ -306,12 +327,12 @@ function envTexture(rend) {
 
 const MATERIALS = {
   w: () => new THREE.MeshPhysicalMaterial({
-    color: 0xd8c49a, roughness: 0.42, metalness: 0.0,
-    clearcoat: 0.22, clearcoatRoughness: 0.42,
+    color: 0xd7b985, roughness: 0.40, metalness: 0.0,
+    clearcoat: 0.28, clearcoatRoughness: 0.38,
     sheen: 0.2, sheenColor: new THREE.Color(0xfff2d8), envMapIntensity: 0.45,
   }),
   b: () => new THREE.MeshPhysicalMaterial({
-    color: 0x2a1e17, roughness: 0.30, metalness: 0.04,
+    color: 0x3d2a1c, roughness: 0.32, metalness: 0.04,
     clearcoat: 0.55, clearcoatRoughness: 0.25, envMapIntensity: 0.95,
   }),
 };
@@ -385,13 +406,13 @@ export function resize(cssW, cssH, dpr) {
 
   // frame the board: fit it by width or by height, whichever is tighter
   const half = 4 * SQ + FRAME;
-  const elev = 0.72;                       // how far the camera looks down
+  const elev = 0.84;                       // how far the camera looks down
   const fov = camera.fov * Math.PI / 180;
   const wantH = half * 2 * Math.sin(elev) + 1.5;
   const wantW = half * 2;
   const dV = (wantH / 2) / Math.tan(fov / 2);
   const dH = (wantW / 2) / (Math.tan(fov / 2) * camera.aspect);
-  const dist = Math.max(dV, dH) * 1.10;
+  const dist = Math.max(dV, dH) * 1.04;
   camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
   camera.lookAt(0, 0, 0.15);
   camera.updateProjectionMatrix();
@@ -400,7 +421,7 @@ export function resize(cssW, cssH, dpr) {
 // ---- drawing a position ---------------------------------------------------
 
 const PROTOS = {};
-const PIECE_SCALE = 1.14;
+const PIECE_SCALE = 1.32;
 
 function proto(kind) {
   if (!PROTOS[kind]) PROTOS[kind] = buildPiece(kind);
@@ -435,6 +456,12 @@ export function render(boardString, key) {
     });
     const f = i % 8, r = Math.floor(i / 8);
     mesh.position.set((f - 3.5) * SQ, 0, (r - 3.5) * SQ);
+    if (kind === "n") {
+      // a real knight's head is carved leaning back; that also turns its face
+      // towards whoever is looking at the board
+      mesh.rotation.x = colour === "w" ? -0.26 : 0.26;
+      mesh.rotation.y = colour === "w" ? 0 : Math.PI;
+    }
     mesh.scale.setScalar(PIECE_SCALE * HEIGHTS[kind] / HEIGHTS["k"]);
     // scale about the foot, not the middle
     mesh.position.y = 0;

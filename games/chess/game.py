@@ -1421,7 +1421,7 @@ def draw_play():
     # the strip under the board
     _l, _t, _r, _b = _board_bounds()
     # the frame reaches below the squares, so clear it before writing
-    strip_y = min(_b + max(20.0, CELL * 0.55), H - 10 * UI)
+    strip_y = min(_b + max(24.0, CELL * 0.78), H - 9 * UI)
     text_y = min(strip_y, H - max(12.0, 11 * UI))
     _txt(_level_name(), _l, text_y, max(9, 12 * UI), "#efe4d4",
          align="left", weight="700")
