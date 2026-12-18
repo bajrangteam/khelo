@@ -699,10 +699,13 @@ def set_size(w, h):
     PORTRAIT = H > W * 1.05
     if PORTRAIT:
         # board across the top, controls underneath
-        BOARD = min(W - 26.0, H * 0.60)
+        BOARD = min(W - 18.0, H * 0.68)
         CELL = BOARD / 8.0
         BX = (W - BOARD) / 2.0
-        BY = max(46.0, H * 0.075)
+        # centre it in the space above the buttons, so the empty table is
+        # shared between the top and the bottom instead of all at one end
+        _bh = BOARD * 1.34
+        BY = max(34.0, (H - 76.0 - _bh) * 0.46)
     else:
         # room above and below for the captured pieces and the status line
         BOARD = min(H - 132.0, W * 0.60)
@@ -779,7 +782,7 @@ def _theme():
 
 # The board is not looked at from straight above: it is tipped away, so the
 # far edge is smaller and higher, the way a real board looks on a table.
-PERSP = 0.52            # how much the far edge shrinks
+PERSP = 0.26            # how much the far edge shrinks
 _FAR = 1.0 / (1.0 + PERSP)
 
 
@@ -806,7 +809,7 @@ def _build_projection():
         samples.append(_vscale(v))
     for i in range(9):
         _BAND_W.append(BOARD * 0.5 * samples[i])
-    VERT = 1.52 if PORTRAIT else 1.0
+    VERT = 1.34 if PORTRAIT else 0.80
     BH = BOARD * VERT
     acc = 0.0
     _BAND_Y.append(BY)
@@ -910,7 +913,7 @@ def _shadow(cx, cy, r, ry):
 
 # How big the piece picture is drawn, and where the piece's foot sits inside
 # it. Both come from the camera in pieces3d.js.
-PIECE_IMG = 1.36
+PIECE_IMG = 1.30
 PIECE_BASE = 0.888
 
 
@@ -938,8 +941,8 @@ def _draw_piece(p, cx, cy, s):
         # drawn at the same picture size and lined up by their BASE. That is
         # what makes a pawn half the height of a king, as it should be.
         sz = s * PIECE_IMG
-        top = cy + s * 0.46 - PIECE_BASE * sz
-        _shadow(cx, cy + s * 0.44, s * 0.36, s * 0.09)
+        top = cy + s * 0.40 - PIECE_BASE * sz
+        _shadow(cx, cy + s * 0.40, s * 0.40, s * 0.10)
         try:
             ctx.save()
             ctx.shadowColor = "rgba(24,14,5,0.50)"
@@ -1278,7 +1281,8 @@ def _side_buttons():
     global BTN_UNDO, BTN_HINT, BTN_MENU, BTN_RESTART
     s = 40.0 * UI
     if PORTRAIT:
-        y = BY + BH + CELL * 0.55
+        # along the bottom edge of the screen, clear of the status line
+        y = H - s - 10.0 * UI
         BTN_MENU = (BX, y, s, s)
         BTN_RESTART = (BX + s + 8 * UI, y, s, s)
         BTN_UNDO = (BX + BOARD - s, y, s, s)
@@ -1387,7 +1391,7 @@ def draw_play():
     _draw_captures()
 
     # the strip under the board
-    strip_y = _BAND_Y[-1] + max(16.0, CELL * 0.42)
+    strip_y = _BAND_Y[-1] + max(14.0, CELL * 0.34)
     text_y = min(strip_y, H - max(12.0, 11 * UI))
     _txt(_level_name(), BX + 4, text_y, max(9, 12 * UI), "#efe4d4",
          align="left", weight="700")
