@@ -596,21 +596,29 @@ body {
 }
 
 /* ---------------- username editor ---------------- */
+
+/* the hidden attribute must win over any display rule below, or a panel
+   meant to be shut sits open on the page */
+[hidden] { display: none !important; }
 .profile-id { min-width: 0; }
 
 .name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 .name-edit {
-  padding: 5px 12px;
-  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
   border: 1px solid var(--line);
   background: rgba(20, 30, 56, 0.7);
   color: var(--muted);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
   cursor: pointer;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
 }
+
+.name-edit svg { display: block; }
 
 .name-edit:hover { color: var(--ink); border-color: rgba(140, 190, 255, 0.45); }
 

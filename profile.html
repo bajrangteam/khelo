@@ -30,7 +30,16 @@
       <div class="profile-id">
         <div class="name-row">
           <h1 id="pname">Not signed in</h1>
-          <button id="edit-name" class="name-edit" type="button" hidden>Edit</button>
+          <button id="edit-name" class="name-edit" type="button" hidden
+                  title="Change your username" aria-label="Change your username">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+              <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3z"
+                    fill="none" stroke="currentColor" stroke-width="1.8"
+                    stroke-linejoin="round"/>
+              <path d="M14.5 7.5l2 2" fill="none" stroke="currentColor"
+                    stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </button>
         </div>
         <p id="pmail" class="lede">Sign in with Google to keep your record.</p>
 
@@ -185,7 +194,7 @@
     function closeEditor() {
       $("name-form").hidden = true;
       $("name-err").hidden = true;
-      $("edit-name").hidden = !user();
+      $("edit-name").hidden = false;   // paint() hides it when signed out
     }
 
     function showErr(msg) {
