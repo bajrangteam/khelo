@@ -423,7 +423,7 @@ export function resize(cssW, cssH, dpr) {
   const wantW = half * 2;
   const dV = (wantH / 2) / Math.tan(fov / 2);
   const dH = (wantW / 2) / (Math.tan(fov / 2) * camera.aspect);
-  const dist = Math.max(dV, dH) * 1.04;
+  const dist = Math.max(dV, dH) * 1.26;   // room above and below for the trays
   camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
   camera.lookAt(0, 0, 0.15);
   camera.updateProjectionMatrix();

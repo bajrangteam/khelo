@@ -1375,7 +1375,7 @@ def _board_bounds():
 
 def _side_buttons():
     """Undo, hint, restart and menu, placed clear of the board."""
-    global BTN_UNDO, BTN_HINT, BTN_MENU, BTN_RESTART
+    global BTN_UNDO, BTN_HINT, BTN_MENU, BTN_RESTART, BTN_LOOK
     s = 40.0 * UI
     left, top, right, bottom = _board_bounds()
 
@@ -1546,29 +1546,48 @@ def _flat_piece(p, cx, cy, cell, st):
     ctx.fillText(g, cx, cy)
 
 
+VALUE = {"P": 1, "N": 3, "B": 3, "R": 5, "Q": 9, "K": 0}
+
+
+def _material():
+    """White's material minus Black's, in pawns."""
+    w = sum(VALUE.get(c.upper(), 0) for c in board if c != "." and c.isupper())
+    b = sum(VALUE.get(c.upper(), 0) for c in board if c != "." and c.islower())
+    return w - b
+
+
 def _draw_trays(x0, y0, size, cell):
     """
-    What each side has taken, in the margins beside the board. They sit outside
-    the playing area, so they never cover a square.
+    What each side has taken, in a row on that side's own edge of the board.
 
-    Left  = the white pieces Black has taken
-    Right = the black pieces White has taken
+    Above  = the white pieces Black has taken, and Black's material lead
+    Below  = the black pieces White has taken, and White's material lead
+
+    This is where every serious chess board puts them: on the player's own
+    side, so the tray reads as "my pile" and "their pile".
     """
     st = PIECE_SETS[max(0, min(len(PIECE_SETS) - 1, piece_style))]
-    gsize = cell * 0.50
-    step = gsize * 0.90
+    gsize = cell * 0.52
+    step = gsize * 0.78
+    lead = _material()
 
-    def column(taken, up, side_x):
-        for i, pc in enumerate(taken[-10:]):
-            cy = y0 + gsize * 0.6 + step * i if up else y0 + size - gsize * 0.6 - step * i
-            if cy < y0 or cy > y0 + size:
+    def row(taken, y, badge):
+        if not taken and not badge:
+            return
+        x = x0 + gsize * 0.4
+        for pc in taken[-12:]:
+            if x > x0 + size - gsize:
                 break
-            _flat_piece(pc, side_x, cy, gsize, st)
+            _flat_piece(pc, x, y, gsize, st)
+            x += step
+        if badge:
+            _txt(badge, x + gsize * 0.5, y, max(8, gsize * 0.62),
+                 "#8fbf8f" if lead > 0 else "#c99a9a", align="left", weight="800")
 
-    if captured_by_black:
-        column(captured_by_black, True, x0 - cell * 0.58)
-    if captured_by_white:
-        column(captured_by_white, True, x0 + size + cell * 0.58)
+    row([p.upper() for p in captured_by_black], y0 - cell * 0.46,
+        ("+%d" % lead) if lead < 0 else "")
+    row([p.lower() for p in captured_by_white], y0 + size + cell * 0.46,
+        ("+%d" % lead) if lead > 0 else "")
 
 
 def draw_play():
