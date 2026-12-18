@@ -133,12 +133,16 @@ export async function enter(code, name) {
     hostId = String((snap.val() || {}).host || "");
     // Chess is a game for two: turn the third arrival away instead of
     // quietly starting a three-way room nobody can play in.
-    // Counting through val() rather than numChildren(), which this SDK's
-    // snapshot does not always carry.
+    //
+    // The count comes from snapshot.size. The current Realtime Database
+    // DataSnapshot does not have numChildren() - that was the older typings -
+    // and calling it threw "numChildren is not a function" the moment a guest
+    // accepted an invite.
     const seats = await api.get(api.ref(db, `rooms/${wanted}/players`));
-    const seated = (seats.exists() && seats.val()) || {};
-    const ids = Object.keys(seated);
-    if (ids.length >= 2 && ids.indexOf(uid) < 0) {
+    const taken = typeof seats.size === "number" ? seats.size
+                : Object.keys((seats.exists() && seats.val()) || {}).length;
+    const mine = seats.exists() && seats.hasChild(uid);
+    if (taken >= 2 && !mine) {
       throw new Error("That room is already full.");
     }
   } else {
