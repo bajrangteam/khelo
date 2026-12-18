@@ -797,176 +797,382 @@ def _hit(rect, x, y):
 # ---------------------------------------------------------------------------
 
 def _piece_colours(p):
-    # face, rim, outline. The outline has to be dark enough that a white piece
-    # still reads on the light squares.
+    """(face, face_dark, outline) for a piece."""
     if p.isupper():
-        return ("#fbf7ee", "#cbbf a4".replace(" ", ""), "#4e4128")
-    return ("#3b3f47", "#15181c", "#05070a")
+        return ("#fdfaf3", "#d6c9ae", "#3a2f18")
+    return ("#4e535c", "#1d2126", "#08090b")
 
 
-def _draw_piece(p, cx, cy, s):
-    """s is the square size; the piece is drawn a little smaller than that."""
-    face, rim, line = _piece_colours(p)
-    k = p.lower()
-    # the paths below are drawn in a unit that is a bit narrower than half a
-    # square, so the piece fills the square the way a real set does
-    u = s * 0.72
-
-    # a soft shadow so the piece sits on the board
+def _shadow(cx, cy, r, ry):
+    """A soft shadow under a piece, so it sits on the board."""
     ctx.save()
-    ctx.globalAlpha = 0.30
-    ctx.fillStyle = "#000000"
+    grd = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r)
+    grd.addColorStop(0, "rgba(0,0,0,0.42)")
+    grd.addColorStop(0.65, "rgba(0,0,0,0.22)")
+    grd.addColorStop(1, "rgba(0,0,0,0)")
+    ctx.fillStyle = grd
     ctx.beginPath()
-    ctx.ellipse(cx + u * 0.10, cy + u * 0.62, u * 0.52, u * 0.17, 0, 0, 6.2832)
+    ctx.ellipse(cx, cy, r, ry, 0, 0, 6.2832)
     ctx.fill()
     ctx.restore()
 
-    ctx.save()
-    ctx.translate(cx, cy)
-    ctx.lineJoin = "round"
-    ctx.lineWidth = max(1.2, s * 0.045)
-    ctx.strokeStyle = line
-    ctx.fillStyle = face
 
-    def body(path):
+def _draw_piece(p, cx, cy, s):
+    """
+    Draw one piece. `s` is the square size; the piece is drawn to about
+    three quarters of it, sitting on a small base, the way a real set does.
+    """
+    face, face_dark, line = _piece_colours(p)
+    k = p.lower()
+    u = s * 0.80
+
+    _shadow(cx, cy + u * 0.52, u * 0.50, u * 0.13)
+
+    ctx.save()
+    ctx.translate(cx, cy + u * 0.04)
+    ctx.lineJoin = "round"
+    ctx.lineCap = "round"
+    ctx.lineWidth = max(1.3, s * 0.032)
+    ctx.strokeStyle = line
+
+    # a gentle top-left to bottom-right gradient gives the body some depth
+    grd = ctx.createLinearGradient(-u * 0.5, -u * 0.6, u * 0.5, u * 0.6)
+    grd.addColorStop(0, face)
+    grd.addColorStop(1, face_dark)
+    ctx.fillStyle = grd
+
+    def shape(fn, fill=True):
         ctx.beginPath()
-        path()
+        fn()
         ctx.closePath()
-        ctx.fillStyle = face
-        ctx.fill()
+        if fill:
+            ctx.fillStyle = grd
+            ctx.fill()
         ctx.stroke()
 
     if k == "p":
-        body(lambda: _pawn_path(u))
-        ctx.beginPath()
-        ctx.ellipse(0, -u * 0.34, u * 0.17, u * 0.17, 0, 0, 6.2832)
-        ctx.fillStyle = face
-        ctx.fill()
-        ctx.stroke()
-
+        _pawn(shape, u, grd)
     elif k == "r":
-        body(lambda: _rook_path(u))
-
+        _rook(shape, u)
     elif k == "n":
-        body(lambda: _knight_path(u))
-
+        _knight(shape, u)
     elif k == "b":
-        body(lambda: _bishop_path(u))
-        ctx.beginPath()
-        ctx.ellipse(0, -u * 0.50, u * 0.07, u * 0.07, 0, 0, 6.2832)
-        ctx.fillStyle = face
-        ctx.fill()
-        ctx.stroke()
-
+        _bishop(shape, u)
     elif k == "q":
-        body(lambda: _queen_path(u))
-
+        _queen(shape, u, line)
     else:
-        body(lambda: _king_path(u))
+        _king(shape, u, line)
 
-    # a soft highlight across the top left, which is what makes it read as round
-    ctx.globalAlpha = 0.35
-    ctx.strokeStyle = "#ffffff"
-    ctx.lineWidth = max(1.0, s * 0.028)
-    ctx.beginPath()
-    ctx.arc(0, u * 0.10, u * 0.52, math.pi * 1.15, math.pi * 1.55)
-    ctx.stroke()
-    ctx.globalAlpha = 1.0
     ctx.restore()
 
 
-def _pawn_path(u):
-    ctx.moveTo(-u * 0.34, u * 0.56)
-    ctx.quadraticCurveTo(-u * 0.20, u * 0.36, -u * 0.13, u * 0.10)
-    ctx.quadraticCurveTo(-u * 0.30, -u * 0.02, -u * 0.16, -u * 0.16)
-    ctx.quadraticCurveTo(-u * 0.22, -u * 0.34, 0, -u * 0.36)
-    ctx.quadraticCurveTo(u * 0.22, -u * 0.34, u * 0.16, -u * 0.16)
-    ctx.quadraticCurveTo(u * 0.30, -u * 0.02, u * 0.13, u * 0.10)
-    ctx.quadraticCurveTo(u * 0.20, u * 0.36, u * 0.34, u * 0.56)
+def _base(shape, u, w=0.40):
+    """The little plinth every piece stands on."""
+    shape(lambda: (
+        ctx.moveTo(-u * w, u * 0.52),
+        ctx.lineTo(u * w, u * 0.52),
+        ctx.lineTo(u * (w + 0.04), u * 0.62),
+        ctx.lineTo(-u * (w + 0.04), u * 0.62),
+    ))
 
 
-def _rook_path(u):
-    ctx.moveTo(-u * 0.36, u * 0.56)
-    ctx.lineTo(u * 0.36, u * 0.56)
-    ctx.lineTo(u * 0.30, u * 0.40)
-    ctx.lineTo(u * 0.24, u * 0.40)
-    ctx.lineTo(u * 0.20, -u * 0.16)
-    ctx.lineTo(u * 0.34, -u * 0.20)
-    ctx.lineTo(u * 0.34, -u * 0.44)
-    ctx.lineTo(u * 0.20, -u * 0.44)
-    ctx.lineTo(u * 0.20, -u * 0.32)
-    ctx.lineTo(u * 0.08, -u * 0.32)
-    ctx.lineTo(u * 0.08, -u * 0.44)
-    ctx.lineTo(-u * 0.08, -u * 0.44)
-    ctx.lineTo(-u * 0.08, -u * 0.32)
-    ctx.lineTo(-u * 0.20, -u * 0.32)
-    ctx.lineTo(-u * 0.20, -u * 0.44)
-    ctx.lineTo(-u * 0.34, -u * 0.44)
-    ctx.lineTo(-u * 0.34, -u * 0.20)
-    ctx.lineTo(-u * 0.20, -u * 0.16)
-    ctx.lineTo(-u * 0.24, u * 0.40)
-    ctx.lineTo(-u * 0.30, u * 0.40)
+def _pawn(shape, u, grd):
+    # body: a bell that narrows into a collar
+    shape(lambda: (
+        ctx.moveTo(-u * 0.34, u * 0.46),
+        ctx.quadraticCurveTo(-u * 0.20, u * 0.30, -u * 0.16, u * 0.10),
+        ctx.lineTo(-u * 0.24, u * 0.02),
+        ctx.quadraticCurveTo(-u * 0.10, -u * 0.06, -u * 0.11, -u * 0.14),
+        ctx.quadraticCurveTo(-u * 0.11, -u * 0.26, 0, -u * 0.26),
+        ctx.quadraticCurveTo(u * 0.11, -u * 0.26, u * 0.11, -u * 0.14),
+        ctx.quadraticCurveTo(u * 0.10, -u * 0.06, u * 0.24, u * 0.02),
+        ctx.lineTo(u * 0.16, u * 0.10),
+        ctx.quadraticCurveTo(u * 0.20, u * 0.30, u * 0.34, u * 0.46),
+    ))
+    _base(shape, u, 0.36)
+    # the head sits above the collar
+    ctx.beginPath()
+    ctx.arc(0, -u * 0.30, u * 0.155, 0, 6.2832)
+    ctx.fillStyle = grd
+    ctx.fill()
+    ctx.stroke()
 
 
-def _knight_path(u):
-    ctx.moveTo(-u * 0.34, u * 0.56)
-    ctx.lineTo(u * 0.34, u * 0.56)
-    ctx.lineTo(u * 0.30, u * 0.34)
-    ctx.quadraticCurveTo(u * 0.20, u * 0.24, u * 0.22, u * 0.06)
-    ctx.quadraticCurveTo(u * 0.24, -u * 0.16, u * 0.12, -u * 0.30)
-    ctx.quadraticCurveTo(u * 0.04, -u * 0.46, -u * 0.10, -u * 0.44)
-    ctx.quadraticCurveTo(-u * 0.28, -u * 0.42, -u * 0.32, -u * 0.22)
-    ctx.quadraticCurveTo(-u * 0.34, -u * 0.10, -u * 0.20, -u * 0.14)
-    ctx.quadraticCurveTo(-u * 0.10, -u * 0.18, -u * 0.12, -u * 0.04)
-    ctx.quadraticCurveTo(-u * 0.24, u * 0.14, -u * 0.30, u * 0.34)
+def _rook(shape, u):
+    shape(lambda: (
+        # body
+        ctx.moveTo(-u * 0.30, u * 0.46),
+        ctx.lineTo(-u * 0.24, u * 0.06),
+        ctx.lineTo(-u * 0.27, -u * 0.06),
+        # top with three merlons
+        ctx.lineTo(-u * 0.32, -u * 0.06),
+        ctx.lineTo(-u * 0.32, -u * 0.30),
+        ctx.lineTo(-u * 0.18, -u * 0.30),
+        ctx.lineTo(-u * 0.18, -u * 0.18),
+        ctx.lineTo(-u * 0.06, -u * 0.18),
+        ctx.lineTo(-u * 0.06, -u * 0.30),
+        ctx.lineTo(u * 0.06, -u * 0.30),
+        ctx.lineTo(u * 0.06, -u * 0.18),
+        ctx.lineTo(u * 0.18, -u * 0.18),
+        ctx.lineTo(u * 0.18, -u * 0.30),
+        ctx.lineTo(u * 0.32, -u * 0.30),
+        ctx.lineTo(u * 0.32, -u * 0.06),
+        ctx.lineTo(u * 0.27, -u * 0.06),
+        ctx.lineTo(u * 0.24, u * 0.06),
+        ctx.lineTo(u * 0.30, u * 0.46),
+    ))
+    _base(shape, u, 0.38)
 
 
-def _bishop_path(u):
-    ctx.moveTo(-u * 0.34, u * 0.56)
-    ctx.lineTo(u * 0.34, u * 0.56)
-    ctx.quadraticCurveTo(u * 0.26, u * 0.34, u * 0.18, u * 0.20)
-    ctx.quadraticCurveTo(u * 0.30, -u * 0.02, u * 0.16, -u * 0.24)
-    ctx.quadraticCurveTo(u * 0.08, -u * 0.40, 0, -u * 0.46)
-    ctx.quadraticCurveTo(-u * 0.08, -u * 0.40, -u * 0.16, -u * 0.24)
-    ctx.quadraticCurveTo(-u * 0.30, -u * 0.02, -u * 0.18, u * 0.20)
-    ctx.quadraticCurveTo(-u * 0.26, u * 0.34, -u * 0.34, u * 0.56)
+def _knight(shape, u):
+    # a horse head facing left: muzzle, chin, forehead, ear, then the mane
+    # running down the back of the neck
+    shape(lambda: (
+        ctx.moveTo(-u * 0.28, u * 0.46),
+        ctx.bezierCurveTo(-u * 0.33, u * 0.22, -u * 0.31, u * 0.08, -u * 0.28, -u * 0.02),
+        # muzzle juts out to the left
+        ctx.lineTo(-u * 0.44, -u * 0.08),
+        ctx.bezierCurveTo(-u * 0.48, -u * 0.13, -u * 0.42, -u * 0.21, -u * 0.34, -u * 0.20),
+        # cheek, then the forehead rises
+        ctx.bezierCurveTo(-u * 0.27, -u * 0.20, -u * 0.24, -u * 0.26, -u * 0.25, -u * 0.32),
+        # the ear
+        ctx.lineTo(-u * 0.19, -u * 0.46),
+        ctx.lineTo(-u * 0.08, -u * 0.36),
+        # mane sweeping back and down
+        ctx.bezierCurveTo(u * 0.02, -u * 0.42, u * 0.10, -u * 0.34, u * 0.16, -u * 0.24),
+        ctx.bezierCurveTo(u * 0.28, -u * 0.08, u * 0.32, u * 0.14, u * 0.30, u * 0.30),
+        ctx.lineTo(u * 0.28, u * 0.46),
+    ))
+    _base(shape, u, 0.36)
+    # the eye
+    ctx.beginPath()
+    ctx.arc(-u * 0.30, -u * 0.20, u * 0.032, 0, 6.2832)
+    ctx.fillStyle = "#0a0c0f"
+    ctx.fill()
+    # a nostril
+    ctx.beginPath()
+    ctx.arc(-u * 0.40, -u * 0.14, u * 0.018, 0, 6.2832)
+    ctx.fill()
 
 
-def _queen_path(u):
-    ctx.moveTo(-u * 0.38, u * 0.56)
-    ctx.lineTo(u * 0.38, u * 0.56)
-    ctx.quadraticCurveTo(u * 0.30, u * 0.30, u * 0.24, u * 0.10)
-    ctx.lineTo(u * 0.36, -u * 0.28)
-    ctx.lineTo(u * 0.20, -u * 0.10)
-    ctx.lineTo(u * 0.18, -u * 0.36)
-    ctx.lineTo(u * 0.04, -u * 0.12)
-    ctx.lineTo(0, -u * 0.42)
-    ctx.lineTo(-u * 0.04, -u * 0.12)
-    ctx.lineTo(-u * 0.18, -u * 0.36)
-    ctx.lineTo(-u * 0.20, -u * 0.10)
-    ctx.lineTo(-u * 0.36, -u * 0.28)
-    ctx.lineTo(-u * 0.24, u * 0.10)
-    ctx.quadraticCurveTo(-u * 0.30, u * 0.30, -u * 0.38, u * 0.56)
+def _bishop(shape, u):
+    # mitre with the classic slit
+    shape(lambda: (
+        ctx.moveTo(-u * 0.30, u * 0.46),
+        ctx.quadraticCurveTo(-u * 0.18, u * 0.30, -u * 0.14, u * 0.10),
+        ctx.lineTo(-u * 0.20, u * 0.02),
+        ctx.quadraticCurveTo(-u * 0.06, -u * 0.02, -u * 0.14, -u * 0.14),
+        ctx.quadraticCurveTo(-u * 0.18, -u * 0.30, 0, -u * 0.42),
+        ctx.quadraticCurveTo(u * 0.18, -u * 0.30, u * 0.14, -u * 0.14),
+        ctx.quadraticCurveTo(u * 0.06, -u * 0.02, u * 0.20, u * 0.02),
+        ctx.lineTo(u * 0.14, u * 0.10),
+        ctx.quadraticCurveTo(u * 0.18, u * 0.30, u * 0.30, u * 0.46),
+    ))
+    _base(shape, u, 0.36)
+    # the ball on the point
+    ctx.beginPath()
+    ctx.arc(0, -u * 0.46, u * 0.07, 0, 6.2832)
+    ctx.fillStyle = ctx.fillStyle
+    ctx.fill()
+    ctx.stroke()
 
 
-def _king_path(u):
-    ctx.moveTo(-u * 0.38, u * 0.56)
-    ctx.lineTo(u * 0.38, u * 0.56)
-    ctx.quadraticCurveTo(u * 0.30, u * 0.30, u * 0.22, u * 0.12)
-    ctx.quadraticCurveTo(u * 0.34, -u * 0.10, u * 0.20, -u * 0.28)
-    ctx.lineTo(u * 0.20, -u * 0.38)
-    ctx.lineTo(u * 0.08, -u * 0.38)
-    ctx.lineTo(u * 0.08, -u * 0.48)
-    ctx.lineTo(-u * 0.08, -u * 0.48)
-    ctx.lineTo(-u * 0.08, -u * 0.38)
-    ctx.lineTo(-u * 0.20, -u * 0.38)
-    ctx.lineTo(-u * 0.20, -u * 0.28)
-    ctx.quadraticCurveTo(-u * 0.34, -u * 0.10, -u * 0.22, u * 0.12)
-    ctx.quadraticCurveTo(-u * 0.30, u * 0.30, -u * 0.38, u * 0.56)
+def _queen(shape, u, line):
+    # crown with five points, each tipped with a ball
+    shape(lambda: (
+        ctx.moveTo(-u * 0.34, u * 0.46),
+        ctx.quadraticCurveTo(-u * 0.20, u * 0.28, -u * 0.22, u * 0.08),
+        ctx.lineTo(-u * 0.34, -u * 0.16),
+        ctx.lineTo(-u * 0.22, -u * 0.04),
+        ctx.lineTo(-u * 0.18, -u * 0.28),
+        ctx.lineTo(-u * 0.06, -u * 0.08),
+        ctx.lineTo(0, -u * 0.32),
+        ctx.lineTo(u * 0.06, -u * 0.08),
+        ctx.lineTo(u * 0.18, -u * 0.28),
+        ctx.lineTo(u * 0.22, -u * 0.04),
+        ctx.lineTo(u * 0.34, -u * 0.16),
+        ctx.lineTo(u * 0.22, u * 0.08),
+        ctx.quadraticCurveTo(u * 0.20, u * 0.28, u * 0.34, u * 0.46),
+    ))
+    _base(shape, u, 0.38)
+    for dx, dy in ((-0.34, -0.16), (-0.18, -0.28), (0, -0.32), (0.18, -0.28), (0.34, -0.16)):
+        ctx.beginPath()
+        ctx.arc(u * dx, u * dy, u * 0.045, 0, 6.2832)
+        ctx.fillStyle = ctx.fillStyle
+        ctx.fill()
+        ctx.stroke()
+
+
+def _king(shape, u, line):
+    shape(lambda: (
+        ctx.moveTo(-u * 0.32, u * 0.46),
+        ctx.quadraticCurveTo(-u * 0.18, u * 0.28, -u * 0.20, u * 0.08),
+        ctx.lineTo(-u * 0.26, -u * 0.02),
+        ctx.quadraticCurveTo(-u * 0.12, -u * 0.10, -u * 0.12, -u * 0.20),
+        ctx.lineTo(-u * 0.12, -u * 0.28),
+        ctx.lineTo(-u * 0.04, -u * 0.28),
+        ctx.lineTo(-u * 0.04, -u * 0.38),
+        ctx.lineTo(-u * 0.12, -u * 0.38),
+        ctx.lineTo(-u * 0.12, -u * 0.46),
+        ctx.lineTo(u * 0.12, -u * 0.46),
+        ctx.lineTo(u * 0.12, -u * 0.38),
+        ctx.lineTo(u * 0.04, -u * 0.38),
+        ctx.lineTo(u * 0.04, -u * 0.28),
+        ctx.lineTo(u * 0.12, -u * 0.28),
+        ctx.lineTo(u * 0.12, -u * 0.20),
+        ctx.quadraticCurveTo(u * 0.12, -u * 0.10, u * 0.26, -u * 0.02),
+        ctx.lineTo(u * 0.20, u * 0.08),
+        ctx.quadraticCurveTo(u * 0.18, u * 0.28, u * 0.32, u * 0.46),
+    ))
+    _base(shape, u, 0.38)
 
 
 # ---------------------------------------------------------------------------
-# the board itself, painted once into an offscreen canvas
+# layout - everything is measured from these, so the board fits any screen
+# ---------------------------------------------------------------------------
+THEMES = [
+    {"name": "Classic", "light": "#e8d3ae", "dark": "#9a6b3f", "edge": "#6b4526",
+     "board": "#7a5230", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
+    {"name": "Walnut",  "light": "#dcc09a", "dark": "#8a5a34", "edge": "#5d3a1f",
+     "board": "#6d4726", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
+    {"name": "Green",   "light": "#e6e2cf", "dark": "#4e7a4e", "edge": "#35562f",
+     "board": "#3d6139", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
+    {"name": "Marble",  "light": "#eef0f2", "dark": "#8b949e", "edge": "#5c646c",
+     "board": "#6f777f", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
+    {"name": "Ice",     "light": "#eaf4ff", "dark": "#7fa8c9", "edge": "#4f7590",
+     "board": "#5d84a0", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
+    {"name": "Night",   "light": "#4a4f57", "dark": "#2b2f35", "edge": "#1a1d21",
+     "board": "#23262b", "hi": "#35d07f", "sel": "#35d07f", "last": "#3fa9e0"},
+]
+
+CELL = 60.0
+BX, BY = 40.0, 40.0
+BOARD = 480.0
+PORTRAIT = False
+UI = 1.0
+canvas = None
+ctx = None
+_board_cache = None
+_board_key = None
+
+BTN_UNDO = (0, 0, 0, 0)
+BTN_HINT = (0, 0, 0, 0)
+BTN_MENU = (0, 0, 0, 0)
+BTN_RESTART = (0, 0, 0, 0)
+BTN_BACK = (0, 0, 0, 0)
+MENU_SLOTS = []          # (x, y, w, h, level)
+BTN_PLAY = (0, 0, 0, 0)
+BTN_SETTINGS = (0, 0, 0, 0)
+BTN_TWO = (0, 0, 0, 0)
+SET_ROWS = []            # (key, x, y, w, h, value)
+PROMO_RECTS = []         # (piece, x, y, w, h)
+
+
+def set_size(w, h):
+    global W, H, CELL, BX, BY, BOARD, PORTRAIT, UI
+    W, H = float(w), float(h)
+    PORTRAIT = H > W * 1.05
+    if PORTRAIT:
+        # board across the top, controls underneath
+        BOARD = min(W - 24.0, H * 0.56)
+        CELL = BOARD / 8.0
+        BX = (W - BOARD) / 2.0
+        BY = max(56.0, H * 0.075)
+    else:
+        BOARD = min(H - 96.0, W * 0.62)
+        CELL = BOARD / 8.0
+        BX = (W - BOARD) / 2.0
+        BY = (H - BOARD) / 2.0 - 8.0
+    UI = max(0.75, min(1.5, min(W, H) / 560.0))
+
+
+def set_dpr(d):
+    global dpr
+    dpr = float(d)
+
+
+def set_theme(i):
+    global theme
+    theme = max(0, min(len(THEMES) - 1, int(i)))
+
+
+def set_view(v):
+    global view
+    view = "vert" if v == "vert" else "horiz"
+
+
+def set_sounds(b):
+    global sounds_on
+    sounds_on = bool(b)
+
+
+def set_helper(b):
+    global helper_on
+    helper_on = bool(b)
+
+
+def set_side(s):
+    global player_side
+    player_side = s if s in ("w", "b", "alt") else "w"
+
+
+# ---------------------------------------------------------------------------
+# small drawing helpers
+# ---------------------------------------------------------------------------
+
+def _rr(x, y, w, h, r, fill=None, stroke=None, lw=1.0):
+    ctx.beginPath()
+    r = min(r, w / 2, h / 2)
+    ctx.moveTo(x + r, y)
+    ctx.arcTo(x + w, y, x + w, y + h, r)
+    ctx.arcTo(x + w, y + h, x, y + h, r)
+    ctx.arcTo(x, y + h, x, y, r)
+    ctx.arcTo(x, y, x + w, y, r)
+    ctx.closePath()
+    if fill:
+        ctx.fillStyle = fill
+        ctx.fill()
+    if stroke:
+        ctx.strokeStyle = stroke
+        ctx.lineWidth = lw
+        ctx.stroke()
+
+
+def _txt(s, x, y, size, colour, align="center", weight="600", font=FONT, baseline=None):
+    ctx.font = "%s %dpx %s" % (weight, max(7, int(size)), font)
+    ctx.fillStyle = colour
+    ctx.textAlign = align
+    ctx.textBaseline = baseline or "middle"
+    ctx.fillText(s, x, y)
+
+
+def _theme():
+    return THEMES[max(0, min(len(THEMES) - 1, theme))]
+
+
+def _xy(sq):
+    """Board square index to canvas x, y of its top-left corner."""
+    f, r = _filerank(sq)
+    return BX + f * CELL, BY + r * CELL
+
+
+def _sq_at(x, y):
+    f = int((x - BX) // CELL)
+    r = int((y - BY) // CELL)
+    if 0 <= f < 8 and 0 <= r < 8:
+        return r * 8 + f
+    return -1
+
+
+def _hit(rect, x, y):
+    rx, ry, rw, rh = rect
+    return rx <= x <= rx + rw and ry <= y <= ry + rh
+
+
+# ---------------------------------------------------------------------------
+# the pieces, drawn as shapes so they stay sharp at any size
+# ---------------------------------------------------------------------------
+
 # ---------------------------------------------------------------------------
 
 def _paint_board():
@@ -1002,10 +1208,22 @@ def _paint_board():
         g.stroke()
     g.globalAlpha = 1.0
 
+    # a soft vignette, so the table feels lit from the middle
+    vg = g.createRadialGradient(W / 2, H / 2, min(W, H) * 0.25,
+                                W / 2, H / 2, max(W, H) * 0.72)
+    vg.addColorStop(0, "rgba(0,0,0,0)")
+    vg.addColorStop(1, "rgba(0,0,0,0.55)")
+    g.fillStyle = vg
+    g.fillRect(0, 0, W, H)
+
     # the frame around the squares
     pad = CELL * 0.22
     g.fillStyle = th["edge"]
     g.fillRect(BX - pad, BY - pad, BOARD + pad * 2, BOARD + pad * 2)
+
+    g.strokeStyle = "rgba(255,240,215,0.18)"
+    g.lineWidth = 1
+    g.strokeRect(BX - pad + 0.5, BY - pad + 0.5, BOARD + pad * 2 - 1, BOARD + pad * 2 - 1)
 
     # squares
     for r in range(8):
@@ -1249,8 +1467,10 @@ def draw_menu():
     _txt("0 GP", W - pad - cw * 0.38, H * 0.035 + head_h * 0.31,
          min(head_h * 0.34, cw * 0.22), "#ffffff", weight="700")
 
-    # level cards
-    row_y = H * 0.035 + head_h + H * 0.045
+    # a label over the level row
+    row_y = H * 0.035 + head_h + H * 0.075
+    _txt("CHOOSE A LEVEL", pad + W * 0.02, row_y - H * 0.028,
+         max(9, H * 0.022), "#c9b79f", align="left", weight="700")
     row_h = H * 0.19
     cards = [("1", 1, "BEGINNER"), ("2", 2, "EASY"), ("3", 3, "MEDIUM")]
     locked = [("4", 4), ("5", 5), ("6", 6), ("7", 7)]
@@ -1271,6 +1491,22 @@ def draw_menu():
     _txt("TWO", x + cw2 / 2, row_y + row_h * 0.66, row_h * 0.15, "#efe7db")
     _txt("PLAYERS", x + cw2 / 2, row_y + row_h * 0.84, row_h * 0.15, "#efe7db")
     BTN_TWO = (x, row_y, cw2, row_h)
+
+    # the player's record, in the space between the cards and the strip
+    mid_y = row_y + row_h + H * 0.075
+    if mid_y + H * 0.13 < H - H * 0.34:
+        _rr(pad, mid_y, W - pad * 2, H * 0.115, 6,
+            fill="rgba(20,13,8,0.72)", stroke="rgba(255,235,210,0.12)")
+        cells = [("GAMES", str(stats.get("games", 0))),
+                 ("WON", str(stats.get("wins", 0))),
+                 ("DRAWN", str(stats.get("draws", 0))),
+                 ("BEST LEVEL", str(stats.get("best_level", 1)))]
+        cwid = (W - pad * 2) / len(cells)
+        for i, (label, val) in enumerate(cells):
+            cx = pad + cwid * i + cwid / 2
+            _txt(val, cx, mid_y + H * 0.045, min(H * 0.042, cwid * 0.22),
+                 "#f7eddd", weight="800")
+            _txt(label, cx, mid_y + H * 0.086, max(8, H * 0.019), "#9d8d78", weight="700")
 
     # premium strip, tucked just above the bottom bar
     by_pre = H - H * 0.16
