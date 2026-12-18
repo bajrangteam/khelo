@@ -429,3 +429,11 @@ The profile at `users/{uid}` stays private; a small `public/{uid}` card holds ju
 `database.rules.json` in the repo root covers all of it — paste it into
 Firebase, Realtime Database, Rules.
 
+## A note for whoever edits this next
+
+`style.css`, `auth.js` and `friends.js` are linked with a version:
+`style.css?v=4`, `auth.js?v=4`. **Bump that number in every page whenever you
+change one of those files.** Without it, a browser that cached the old copy
+keeps using it - which looks exactly like a fix that did not work, or a page
+that stops loading because it imports a function the cached file does not have.
+

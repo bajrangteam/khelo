@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="shortcut icon" href="favicon-48.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <div class="glow" aria-hidden="true"></div>
@@ -97,7 +97,7 @@
 
   <script type="module">
     import { init, user, onAuth, signIn, signOutUser, loadProfile, mountChip,
-             setUsername, cachedUsername, ensurePlayerId } from "./auth.js?v=3";
+             setUsername, cachedUsername, ensurePlayerId } from "./auth.js?v=4";
 
     mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
 
@@ -128,6 +128,21 @@
       }
       $("pname").textContent = cachedUsername() || u.displayName || "Player";
       $("edit-name").hidden = false;
+
+      // the name and the number live in the database, so read them rather
+      // than trusting only what this device remembers
+      loadProfile().then((p) => {
+        const un = p && p.username;
+        if (un) {
+          $("pname").textContent = un;
+          try { localStorage.setItem("khelo_username", un); } catch (e) {}
+        }
+        if (p && p.playerId) {
+          $("myid-num").textContent = String(p.playerId);
+          $("myid").hidden = false;
+        }
+      }).catch(() => {});
+
       ensurePlayerId().then((n) => {
         if (!n) return;
         $("myid-num").textContent = n;
