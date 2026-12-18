@@ -126,6 +126,43 @@ function profileRef() {
 }
 
 /** Write the name and picture Google gave us, without touching the stats. */
+/**
+ * A short number every player carries, like a Free Fire UID.
+ *
+ * It is claimed the same way a username is: the number is written to
+ * uids/{number} = my uid, and the rules refuse the write if somebody else
+ * already holds it. Eight digits, retried a few times in case of a clash.
+ */
+export async function ensurePlayerId() {
+  const r = profileRef();
+  if (!r) return "";
+  let have = "";
+  try {
+    const snap = await dbMod.get(dbMod.ref(db, "users/" + currentUser.uid + "/playerId"));
+    if (snap.exists()) have = String(snap.val() || "");
+  } catch (e) {}
+  if (have) return have;
+
+  for (let i = 0; i < 6; i++) {
+    const n = String(Math.floor(10000000 + Math.random() * 90000000));
+    const claim = dbMod.ref(db, "uids/" + n);
+    try {
+      const snap = await dbMod.get(claim);
+      if (snap.exists() && snap.val() !== currentUser.uid) continue;
+      await dbMod.set(claim, currentUser.uid);       // the rules guard the race
+    } catch (e) {
+      continue;
+    }
+    try {
+      await dbMod.update(r, { playerId: n });
+      return n;
+    } catch (e) {
+      return "";
+    }
+  }
+  return "";
+}
+
 export async function touchProfile() {
   const r = profileRef();
   if (!r) return;
@@ -136,6 +173,7 @@ export async function touchProfile() {
       at: dbMod.serverTimestamp ? Date.now() : Date.now()
     });
   } catch (e) {}
+  try { await ensurePlayerId(); } catch (e) {}
 }
 
 export async function loadProfile() {
@@ -286,22 +324,36 @@ export async function getDb() {
   return { db, api: dbMod, uid: currentUser.uid, user: currentUser };
 }
 
-/** Look up who owns a username. Returns { uid, username } or null. */
-export async function findByUsername(name) {
+/** Look up a player by username, or by the number they were given. */
+export async function findPlayer(query) {
   await load();
-  const key = String(name || "").trim().toLowerCase();
-  if (!key) return null;
+  const raw = String(query || "").trim();
+  if (!raw) return null;
+
+  const isNumber = /^[0-9]{6,12}$/.test(raw);
+  const path = isNumber ? "uids/" + raw : "usernames/" + raw.toLowerCase();
+
   try {
-    const snap = await dbMod.get(dbMod.ref(db, "usernames/" + key));
+    const snap = await dbMod.get(dbMod.ref(db, path));
     if (!snap.exists()) return null;
     const uid = snap.val();
     const p = await dbMod.get(dbMod.ref(db, "users/" + uid));
     const v = p.exists() ? p.val() : {};
-    return { uid, username: v.username || v.name || key,
-             photo: v.photo || "", name: v.name || "" };
+    return {
+      uid,
+      playerId: String(v.playerId || (isNumber ? raw : "")),
+      username: v.username || v.name || raw,
+      photo: v.photo || "",
+      name: v.name || ""
+    };
   } catch (e) {
     return null;
   }
+}
+
+/** Kept for older callers: a username only. */
+export async function findByUsername(name) {
+  return findPlayer(name);
 }
 
 // ---- the little chip in the top bar -------------------------------------

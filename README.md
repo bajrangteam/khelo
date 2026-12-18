@@ -397,7 +397,7 @@ works:
 
 | What | How it works |
 |---|---|
-| Add a friend | Search the username they picked, then "Add friend" |
+| Add a friend | Search their username **or their UID**, then "Add friend" |
 | Friend request | Lands in their mailbox; they Accept or Reject it |
 | Accept | Both friend lists get the other person, the request disappears |
 | Reject | The request disappears and they may ask again later |
@@ -406,6 +406,8 @@ works:
 
 No more sending room codes round: an invite carries the code, and the link
 opens the room for them.
+
+Every player also carries an eight-digit **UID** (like a Free Fire ID), claimed under `uids/{number}` and stored as `playerId` on the profile. Search accepts either a username or that number.
 
 Online dots come from a heartbeat at `presence/{uid}`, which the database
 clears by itself if a tab closes. A beat older than 90 seconds is treated as

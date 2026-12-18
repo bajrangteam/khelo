@@ -8,7 +8,7 @@
 //   presence/{uid}                 heartbeat, so friends can see who is on
 // ---------------------------------------------------------------------------
 
-import { getDb, findByUsername } from "./auth.js";
+import { getDb, findPlayer, ensurePlayerId } from "./auth.js";
 
 const PRESENCE_MS = 45000;      // how often we say "still here"
 const ONLINE_WINDOW = 90000;    // a beat older than this is treated as gone
@@ -70,6 +70,7 @@ export async function listFriends() {
     return {
       uid: id,
       username: (mine[id] && mine[id].username) || "Player",
+      playerId: (mine[id] && mine[id].playerId) || "",
       online: online(p),
       room: p.room || ""
     };
@@ -90,6 +91,7 @@ export async function listRequests() {
     const v = snap.val() || {};
     return Object.keys(v).map((id) => ({
       uid: id, username: (v[id] && v[id].username) || "Player",
+      playerId: (v[id] && v[id].playerId) || "",
       at: (v[id] && v[id].at) || 0
     })).sort((a, b) => b.at - a.at);
   } catch (e) { return []; }
@@ -126,6 +128,9 @@ export async function sendRequest(toUid, myName) {
   if (!c) return { ok: false, error: "Sign in first." };
   if (toUid === c.uid) return { ok: false, error: "That is you." };
 
+  let myId = "";
+  try { myId = await ensurePlayerId(); } catch (e) {}
+
   try {
     const already = await c.api.get(c.api.ref(c.db, "friends/" + c.uid + "/" + toUid));
     if (already.exists()) return { ok: false, error: "Already on your friend list." };
@@ -134,7 +139,7 @@ export async function sendRequest(toUid, myName) {
   const name = myName || "Player";
   try {
     await c.api.set(c.api.ref(c.db, "requests/" + toUid + "/" + c.uid),
-                    { username: name, at: stamp() });
+                    { username: name, playerId: myId, at: stamp() });
     await c.api.set(c.api.ref(c.db, "sent/" + c.uid + "/" + toUid), { at: stamp() });
     return { ok: true };
   } catch (e) {
@@ -143,14 +148,16 @@ export async function sendRequest(toUid, myName) {
 }
 
 /** Accept a request: both lists get the other person. */
-export async function acceptRequest(fromUid, fromName, myName) {
+export async function acceptRequest(fromUid, fromName, myName, fromId) {
   const c = await ready();
   if (!c) return { ok: false, error: "Sign in first." };
+  let myId = "";
+  try { myId = await ensurePlayerId(); } catch (e) {}
   try {
     await c.api.set(c.api.ref(c.db, "friends/" + c.uid + "/" + fromUid),
-                    { username: fromName || "Player", at: stamp() });
+                    { username: fromName || "Player", playerId: fromId || "", at: stamp() });
     await c.api.set(c.api.ref(c.db, "friends/" + fromUid + "/" + c.uid),
-                    { username: myName || "Player", at: stamp() });
+                    { username: myName || "Player", playerId: myId, at: stamp() });
     await c.api.remove(c.api.ref(c.db, "requests/" + c.uid + "/" + fromUid));
     await c.api.remove(c.api.ref(c.db, "sent/" + fromUid + "/" + c.uid));
     return { ok: true };
@@ -221,4 +228,4 @@ export function stopWatching() {
   watching = [];
 }
 
-export { findByUsername };
+export { findPlayer };

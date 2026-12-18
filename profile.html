@@ -43,6 +43,11 @@
           </button>
         </div>
         <p id="pmail" class="lede">Sign in with Google to keep your record.</p>
+        <p id="myid" class="myid" hidden>
+          <span>UID</span>
+          <b id="myid-num">—</b>
+          <button id="myid-copy" class="fbtn" type="button">Copy</button>
+        </p>
 
         <div id="name-form" class="name-form" hidden>
           <input id="name-input" class="name-input" type="text" maxlength="20"
@@ -92,7 +97,7 @@
 
   <script type="module">
     import { init, user, onAuth, signIn, signOutUser, loadProfile, mountChip,
-             setUsername, cachedUsername } from "./auth.js";
+             setUsername, cachedUsername, ensurePlayerId } from "./auth.js?v=3";
 
     mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
 
@@ -116,12 +121,18 @@
         $("avatar").textContent = "?";
         $("edit-name").hidden = true;
         $("name-form").hidden = true;
+        $("myid").hidden = true;
         out.hidden = false;
         inn.hidden = true;
         return;
       }
       $("pname").textContent = cachedUsername() || u.displayName || "Player";
       $("edit-name").hidden = false;
+      ensurePlayerId().then((n) => {
+        if (!n) return;
+        $("myid-num").textContent = n;
+        $("myid").hidden = false;
+      }).catch(() => {});
       $("name-form").hidden = true;    // shut until the pencil is tapped
       $("name-err").hidden = true;
       $("pmail").textContent = u.email || "";
@@ -204,6 +215,14 @@
       $("name-err").textContent = msg;
       $("name-err").hidden = !msg;
     }
+
+    $("myid-copy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("myid-num").textContent.trim());
+        $("myid-copy").textContent = "Copied";
+        setTimeout(() => { $("myid-copy").textContent = "Copy"; }, 1600);
+      } catch (e) {}
+    });
 
     $("edit-name").addEventListener("click", openEditor);
     $("name-cancel").addEventListener("click", closeEditor);

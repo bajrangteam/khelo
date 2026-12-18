@@ -30,6 +30,11 @@
       <div>
         <h1>Friends</h1>
         <p id="who" class="lede">Sign in to add friends and play without sharing codes.</p>
+        <p id="myid" class="myid" hidden>
+          <span>Your UID</span>
+          <b id="myid-num">—</b>
+          <button id="myid-copy" class="fbtn" type="button">Copy</button>
+        </p>
       </div>
     </section>
 
@@ -49,11 +54,11 @@
 
       <div class="fsec">
         <h2 class="profile-h2">Add a friend</h2>
-        <p class="lede">Type the username they picked on their profile.</p>
+        <p class="lede">Type their username, or the UID from their profile.</p>
         <div class="name-form">
           <input id="find-input" class="name-input" type="text" maxlength="20"
-                 placeholder="username" autocomplete="off" autocapitalize="off"
-                 spellcheck="false" aria-label="Find a player by username">
+                 placeholder="username or UID" autocomplete="off" autocapitalize="off"
+                 spellcheck="false" aria-label="Find a player by username or UID">
           <button id="find-btn" class="btn-primary btn-inline" type="button">Find</button>
         </div>
         <p id="find-err" class="profile-err" hidden></p>
@@ -91,11 +96,12 @@
   </footer>
 
   <script type="module">
-    import { init, user, onAuth, signIn, mountChip, cachedUsername, findByUsername }
-      from "./auth.js?v=3";
+    import { init, user, onAuth, signIn, mountChip, cachedUsername, findPlayer,
+             ensurePlayerId } from "./auth.js?v=3";
     import { listFriends, listRequests, listInvites, listSent, sendRequest,
              acceptRequest, rejectRequest, removeFriend, inviteToRoom, dismissInvite,
              setPresence, watch } from "./friends.js?v=3";
+
 
     mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
 
@@ -115,6 +121,11 @@
       }
       $("who").textContent = "Signed in as " + myName();
       out.hidden = true; inn.hidden = false;
+      ensurePlayerId().then((n) => {
+        if (!n) return;
+        $("myid-num").textContent = n;
+        $("myid").hidden = false;
+      }).catch(() => {});
       refresh();
       watch(() => refresh());
       setPresence(roomCode).catch(() => {});
@@ -158,11 +169,14 @@
       reqs.forEach((rq) => {
         mailCount++;
         const r = row(
-          '<span class="fname">' + escapeHtml(rq.username) + '</span>' +
+          '<span class="fname">' + escapeHtml(rq.username) +
+            (rq.playerId ? ' <span class="fuid">UID ' + escapeHtml(rq.playerId) + '</span>' : '') +
+          '</span>' +
           '<span class="fmeta">wants to be friends</span>' +
           '<span class="facts">' +
             '<button class="fbtn fbtn-primary" data-accept="' + escapeHtml(rq.uid) +
-              '" data-name="' + escapeHtml(rq.username) + '">Accept</button>' +
+              '" data-name="' + escapeHtml(rq.username) +
+              '" data-pid="' + escapeHtml(rq.playerId || '') + '">Accept</button>' +
             '<button class="fbtn" data-reject="' + escapeHtml(rq.uid) + '">Reject</button>' +
           '</span>');
         mail.appendChild(r);
@@ -184,7 +198,9 @@
                                : "offline";
         const r = row(
           '<span class="fdot ' + dot + '"></span>' +
-          '<span class="fname">' + escapeHtml(f.username) + '</span>' +
+          '<span class="fname">' + escapeHtml(f.username) +
+            (f.playerId ? ' <span class="fuid">UID ' + escapeHtml(f.playerId) + '</span>' : '') +
+          '</span>' +
           '<span class="fmeta">' + where + '</span>' +
           '<span class="facts">' +
             '<button class="fbtn fbtn-primary" data-invite="' + escapeHtml(f.uid) +
@@ -219,7 +235,7 @@
       $("mail-list").querySelectorAll("[data-accept]").forEach((b) => {
         b.addEventListener("click", async () => {
           b.disabled = true;
-          await acceptRequest(b.dataset.accept, b.dataset.name, myName());
+          await acceptRequest(b.dataset.accept, b.dataset.name, myName(), b.dataset.pid);
           refresh();
         });
       });
@@ -263,11 +279,13 @@
       if (!q) { err.textContent = "Type a username."; err.hidden = false; return; }
 
       $("find-btn").disabled = true;
-      const found = await findByUsername(q);
+      const found = await findPlayer(q);
       $("find-btn").disabled = false;
 
       if (!found) {
-        err.textContent = "Nobody is using that username.";
+        err.textContent = /^[0-9]+$/.test(q)
+          ? "No player has that UID."
+          : "Nobody is using that username.";
         err.hidden = false;
         return;
       }
@@ -279,7 +297,9 @@
       const sent = await listSent();
       const asked = !!sent[found.uid];
       const r = row(
-        '<span class="fname">' + escapeHtml(found.username) + '</span>' +
+        '<span class="fname">' + escapeHtml(found.username) +
+          (found.playerId ? ' <span class="fuid">UID ' + escapeHtml(found.playerId) + '</span>' : '') +
+        '</span>' +
         '<span class="fmeta">' + (asked ? "Request sent" : "Add them?") + '</span>' +
         '<span class="facts">' +
           '<button class="fbtn fbtn-primary" data-add="' + escapeHtml(found.uid) + '"' +
@@ -314,6 +334,14 @@
       } catch (e) {}
       await setPresence(roomCode);
       refresh();
+    });
+
+    $("myid-copy").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("myid-num").textContent.trim());
+        $("myid-copy").textContent = "Copied";
+        setTimeout(() => { $("myid-copy").textContent = "Copy"; }, 1600);
+      } catch (e) {}
     });
 
     $("signin").addEventListener("click", async () => {
