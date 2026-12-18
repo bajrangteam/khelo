@@ -57,6 +57,9 @@ coords_on = True
 view_2d = False                 # flat board instead of the 3D one
 look_open = False               # the quick look panel, over the board
 LOOK_ROWS = []                  # (kind, index, x, y, w, h)
+look_bpage = 0                  # which page of board colours
+look_ppage = 0                  # which page of piece sets
+LOOK_PER_PAGE = 6
 highlight_last = True
 show_moves = True
 set_tab = "boards"              # boards | pieces | game
@@ -939,13 +942,19 @@ def _piece_pos(sq):
     return cx, cy, h
 
 
+def _flat_geometry():
+    """Where the flat board sits, for the 2D view and as a fallback."""
+    size = min(W - 40, H - 150)
+    cell = size / 8.0
+    x0 = (W - size) / 2.0
+    y0 = max(30.0, (H - size) / 2.0 - 20.0)
+    return x0, y0, size, cell
+
+
 def _sq_at(x, y):
     """Which square is under a finger."""
-    if view_2d:
-        size = min(W - 40, H - 150)
-        cell = size / 8.0
-        x0 = (W - size) / 2.0
-        y0 = max(30.0, (H - size) / 2.0 - 20.0)
+    if view_2d or _b3() is None:
+        x0, y0, size, cell = _flat_geometry()
         f = int((x - x0) // cell)
         r = int((y - y0) // cell)
         if 0 <= f < 8 and 0 <= r < 8:
@@ -1357,10 +1366,8 @@ def _paint_board():
 
 def _board_bounds():
     """Where the board actually is on screen."""
-    if view_2d:
-        size = min(W - 40, H - 150)
-        x0 = (W - size) / 2.0
-        y0 = max(30.0, (H - size) / 2.0 - 20.0)
+    if view_2d or _b3() is None:
+        x0, y0, size, _c = _flat_geometry()
         return x0, y0, x0 + size, y0 + size
     xs = []
     ys = []
@@ -1445,10 +1452,7 @@ def _draw_2d_board():
     ctx.fillStyle = th["frame"]
     ctx.fillRect(0, 0, W, H)
 
-    size = min(W - 40, H - 150)
-    cell = size / 8.0
-    x0 = (W - size) / 2.0
-    y0 = max(30.0, (H - size) / 2.0 - 20.0)
+    x0, y0, size, cell = _flat_geometry()
 
     for r in range(8):
         for f in range(8):
@@ -1468,6 +1472,13 @@ def _draw_2d_board():
         ctx.strokeStyle = "#d9534f" if not legal_for_selected else "#2fa84f"
         ctx.lineWidth = max(2.5, cell * 0.08)
         ctx.strokeRect(x0 + f * cell + 2, y0 + r * cell + 2, cell - 4, cell - 4)
+
+    if not result and in_check(board, turn):
+        k = king_square(board, turn)
+        if k >= 0:
+            f, r = _filerank(k)
+            ctx.fillStyle = "rgba(232,69,60,0.45)"
+            ctx.fillRect(x0 + f * cell, y0 + r * cell, cell, cell)
 
     if show_moves:
         for mv in legal_for_selected:
@@ -1614,7 +1625,7 @@ def draw_play():
         _stroke_quad(pts, ring, max(2.5, CELL * 0.075))
 
     # king in check
-    if not result and in_check(board, turn):
+    if not result and not view_2d and in_check(board, turn):
         k = king_square(board, turn)
         if k >= 0:
             _fill_quad(_quad(k), "#e8453c", 0.45)
@@ -1655,6 +1666,7 @@ def draw_play():
 
     # the strip under the board
     _l, _t, _r, _b = _board_bounds()
+    _draw_trays(_l, _t, _r - _l, (_b - _t) / 8.0)
     # the frame reaches below the squares, so clear it before writing
     strip_y = min(_b + max(24.0, CELL * 0.78), H - 9 * UI)
     text_y = min(strip_y, H - max(12.0, 11 * UI))
@@ -2148,6 +2160,20 @@ def tap(x, y):
             elif kind == "close":
                 globals()["look_open"] = False
                 return
+            elif kind == "bprev":
+                globals()["look_bpage"] = max(0, look_bpage - 1)
+                return
+            elif kind == "bnext":
+                globals()["look_bpage"] = min(
+                    (len(BOARDS) - 1) // LOOK_PER_PAGE, look_bpage + 1)
+                return
+            elif kind == "pprev":
+                globals()["look_ppage"] = max(0, look_ppage - 1)
+                return
+            elif kind == "pnext":
+                globals()["look_ppage"] = min(
+                    (len(PIECE_SETS) - 1) // LOOK_PER_PAGE, look_ppage + 1)
+                return
             _apply_look()
             _save_prefs()
             return
@@ -2633,17 +2659,17 @@ def _icon_palette(x, y, s, colour="#f3e9da"):
 
 
 def _draw_look_panel(l, t, r, b):
-    """Quick changes, right on the board: a board colour and a piece set."""
+    """Every board colour and every piece set, in pages, right on the board."""
     global LOOK_ROWS
     LOOK_ROWS = []
 
-    pw = min((r - l) * 0.88, 420.0 * UI)
+    pw = min((r - l) * 0.92, 460.0 * UI)
     pad = pw * 0.05
     cols = 6
     gap = pw * 0.014
     cw = (pw - pad * 2 - gap * (cols - 1)) / cols
     lab = max(10.0, cw * 0.30)
-    row_h = cw * 0.80
+    row_h = cw * 0.78
     ph = pad + lab * 1.5 + cw + lab * 2.8 + row_h * 2 + gap + lab * 3.0 + pad
 
     px = (l + r) / 2 - pw / 2
@@ -2655,11 +2681,27 @@ def _draw_look_panel(l, t, r, b):
         stroke="rgba(255,235,210,0.28)", lw=1.5)
 
     y = py + pad
-    _txt("BOARD", px + pad, y + lab * 0.5, lab, "#9d8d78",
-         align="left", weight="800")
+
+    # ---- boards, in pages ----
+    bpages = (len(BOARDS) + LOOK_PER_PAGE - 1) // LOOK_PER_PAGE
+    _txt("BOARD  %d/%d" % (look_bpage + 1, bpages), px + pad, y + lab * 0.5,
+         lab, "#9d8d78", align="left", weight="800")
+    if bpages > 1:
+        _txt("\u2039", px + pw - pad - lab * 2.2, y + lab * 0.5, lab * 1.6,
+             "#c9b79f", align="right")
+        _txt("\u203a", px + pw - pad, y + lab * 0.5, lab * 1.6,
+             "#c9b79f", align="right")
+        LOOK_ROWS.append(("bprev", 0, px + pw - pad - lab * 2.6, y - lab * 0.4,
+                          lab * 1.5, lab * 1.8))
+        LOOK_ROWS.append(("bnext", 0, px + pw - pad - lab * 0.6, y - lab * 0.4,
+                          lab * 1.5, lab * 1.8))
     y += lab * 1.5
-    for i in range(min(cols, len(BOARDS))):
-        x = px + pad + i * (cw + gap)
+    start_i = look_bpage * LOOK_PER_PAGE
+    for slot in range(LOOK_PER_PAGE):
+        i = start_i + slot
+        if i >= len(BOARDS):
+            break
+        x = px + pad + slot * (cw + gap)
         bd = BOARDS[i]
         _rr(x, y, cw, cw, 3, fill=bd["frame"])
         h2 = cw * 0.34
@@ -2673,20 +2715,36 @@ def _draw_look_panel(l, t, r, b):
             ctx.lineWidth = 2.5
             ctx.strokeRect(x + 1, y + 1, cw - 2, cw - 2)
         LOOK_ROWS.append(("board", i, x, y, cw, cw))
-    y += cw + lab * 2.6
+    y += cw + lab * 2.8
 
-    _txt("PIECES", px + pad, y - lab * 1.15, lab, "#9d8d78",
-         align="left", weight="800")
-    for i, st in enumerate(PIECE_SETS[:6]):
-        r2, c2 = divmod(i, 3)
+    # ---- pieces, in pages ----
+    ppages = (len(PIECE_SETS) + LOOK_PER_PAGE - 1) // LOOK_PER_PAGE
+    _txt("PIECES  %d/%d" % (look_ppage + 1, ppages), px + pad, y - lab * 1.15,
+         lab, "#9d8d78", align="left", weight="800")
+    if ppages > 1:
+        _txt("\u2039", px + pw - pad - lab * 2.2, y - lab * 1.15, lab * 1.6,
+             "#c9b79f", align="right")
+        _txt("\u203a", px + pw - pad, y - lab * 1.15, lab * 1.6,
+             "#c9b79f", align="right")
+        LOOK_ROWS.append(("pprev", 0, px + pw - pad - lab * 2.6, y - lab * 2.0,
+                          lab * 1.5, lab * 1.8))
+        LOOK_ROWS.append(("pnext", 0, px + pw - pad - lab * 0.6, y - lab * 2.0,
+                          lab * 1.5, lab * 1.8))
+    pstart = look_ppage * LOOK_PER_PAGE
+    for slot in range(LOOK_PER_PAGE):
+        i = pstart + slot
+        if i >= len(PIECE_SETS):
+            break
+        st = PIECE_SETS[i]
+        r2, c2 = divmod(slot, 3)
         x = px + pad + c2 * (cw + gap) * 2
         yy = y + r2 * (row_h + gap * 0.6)
         w2 = cw * 2 + gap
         _rr(x, yy, w2, row_h, 4, fill="rgba(38,27,18,0.95)",
             stroke="rgba(255,235,210,0.16)")
-        _flat_piece("k", x + row_h * 0.42, yy + row_h / 2, row_h * 0.76, st)
-        _flat_piece("K", x + row_h * 0.95, yy + row_h / 2, row_h * 0.76, st)
-        _txt(st["name"], x + w2 * 0.66, yy + row_h / 2, max(7, row_h * 0.26),
+        _flat_piece("k", x + row_h * 0.42, yy + row_h / 2, row_h * 0.74, st)
+        _flat_piece("K", x + row_h * 0.95, yy + row_h / 2, row_h * 0.74, st)
+        _txt(st["name"], x + w2 * 0.64, yy + row_h / 2, max(7, row_h * 0.25),
              "#e8ddcc", align="left", weight="700")
         if i == piece_style:
             ctx.strokeStyle = "#2fa84f"
@@ -2708,31 +2766,80 @@ def _draw_look_panel(l, t, r, b):
 
 
 def _icon_undo(x, y, s, colour="#f3e9da"):
+    """A curved arrow pointing back, drawn as an arc with a proper head."""
+    ctx.save()
     ctx.strokeStyle = colour
-    ctx.lineWidth = max(1.6, s * 0.12)
+    ctx.lineWidth = max(1.8, s * 0.17)
     ctx.lineCap = "round"
     ctx.beginPath()
-    ctx.arc(x, y + s * 0.04, s * 0.26, math.pi * 0.15, math.pi * 1.55)
+    ctx.arc(x, y + s * 0.06, s * 0.52, 3.6, 6.05)
     ctx.stroke()
+    # the arrow head, sitting on the end of the arc
+    hx = x - s * 0.50
+    hy = y - s * 0.16
     ctx.beginPath()
-    ctx.moveTo(x - s * 0.30, y - s * 0.16)
-    ctx.lineTo(x - s * 0.26, y + s * 0.10)
-    ctx.lineTo(x - s * 0.02, y + s * 0.02)
-    ctx.stroke()
+    ctx.moveTo(hx + s * 0.05, hy - s * 0.30)
+    ctx.lineTo(hx - s * 0.16, hy + s * 0.02)
+    ctx.lineTo(hx + s * 0.20, hy + s * 0.06)
+    ctx.closePath()
+    ctx.fillStyle = colour
+    ctx.fill()
+    ctx.restore()
 
 
 def _icon_restart(x, y, s, colour="#f3e9da"):
+    """A fresh start: a circle with a gap and an arrow head."""
+    ctx.save()
     ctx.strokeStyle = colour
-    ctx.lineWidth = max(1.6, s * 0.12)
+    ctx.lineWidth = max(1.8, s * 0.17)
     ctx.lineCap = "round"
     ctx.beginPath()
-    ctx.arc(x, y, s * 0.26, math.pi * 0.6, math.pi * 2.35)
+    ctx.arc(x, y, s * 0.56, -1.15, 4.55)
+    ctx.stroke()
+    # the head, at the top right where the circle stops
+    ax = x + math.cos(-1.15) * s * 0.56
+    ay = y + math.sin(-1.15) * s * 0.56
+    ctx.beginPath()
+    ctx.moveTo(ax + s * 0.02, ay - s * 0.26)
+    ctx.lineTo(ax + s * 0.26, ay + s * 0.04)
+    ctx.lineTo(ax - s * 0.04, ay + s * 0.20)
+    ctx.closePath()
+    ctx.fillStyle = colour
+    ctx.fill()
+    ctx.restore()
+
+
+def _icon_bulb(x, y, s, colour="#f3e9da"):
+    """A hint: a light bulb with a filament, not a plain circle."""
+    ctx.save()
+    ctx.strokeStyle = colour
+    ctx.fillStyle = colour
+    ctx.lineWidth = max(1.5, s * 0.13)
+    ctx.lineCap = "round"
+    # the glass
+    ctx.beginPath()
+    ctx.arc(x, y - s * 0.10, s * 0.42, 0, 6.2832)
+    ctx.stroke()
+    # the neck and the base
+    ctx.beginPath()
+    ctx.moveTo(x - s * 0.16, y + s * 0.26)
+    ctx.lineTo(x - s * 0.16, y + s * 0.42)
+    ctx.moveTo(x + s * 0.16, y + s * 0.26)
+    ctx.lineTo(x + s * 0.16, y + s * 0.42)
     ctx.stroke()
     ctx.beginPath()
-    ctx.moveTo(x + s * 0.26, y - s * 0.26)
-    ctx.lineTo(x + s * 0.28, y + s * 0.02)
-    ctx.lineTo(x + s * 0.02, y - s * 0.06)
+    ctx.moveTo(x - s * 0.20, y + s * 0.48)
+    ctx.lineTo(x + s * 0.20, y + s * 0.48)
     ctx.stroke()
+    # the filament
+    ctx.beginPath()
+    ctx.moveTo(x - s * 0.12, y + s * 0.02)
+    ctx.lineTo(x - s * 0.04, y - s * 0.16)
+    ctx.lineTo(x + s * 0.04, y + s * 0.02)
+    ctx.lineTo(x + s * 0.12, y - s * 0.16)
+    ctx.lineWidth = max(1.2, s * 0.09)
+    ctx.stroke()
+    ctx.restore()
 
 
 def _icon_menu(x, y, s, colour="#f3e9da"):
