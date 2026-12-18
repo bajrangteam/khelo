@@ -2725,11 +2725,18 @@ def boot():
 
 
 def start_online(side):
-    """A room has started: play from this seat."""
+    """
+    A room has started: play from this seat.
+
+    set_net has to be called here. Without it the game never knew it was
+    online, _net_on stayed false, and the player whose turn it was not could
+    still pick up the other side's pieces and move them.
+    """
     global players_mode, mode, player_side, clock_on
     players_mode = "online"
     player_side = side if side in ("w", "b") else "w"
     reset(side=player_side, lvl=level, vs="online")
+    set_net(True, player_side == "w", player_side)
     mode = "play"
     clock_on = False
 

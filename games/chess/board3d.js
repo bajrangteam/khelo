@@ -415,15 +415,22 @@ export function resize(cssW, cssH, dpr) {
   renderer.setSize(W, H, false);
   camera.aspect = W / H;
 
-  // frame the board: fit it by width or by height, whichever is tighter
+  // Frame the board: fit it by width or by height, whichever is tighter.
+  //
+  // A phone is tall and narrow, so fitting it the landscape way left the board
+  // about three-quarters of the width with a band of empty table above and
+  // below. On a tall screen the camera comes closer, looks down harder and
+  // keeps only a small margin, so the board fills the phone.
+  const tall = camera.aspect < 0.95;
   const half = 4 * SQ + FRAME;
-  const elev = 0.84;                       // how far the camera looks down
+  const elev = tall ? 0.96 : 0.84;          // how far the camera looks down
+  const margin = tall ? 1.03 : 1.26;        // the landscape one leaves room for the trays
   const fov = camera.fov * Math.PI / 180;
   const wantH = half * 2 * Math.sin(elev) + 1.5;
   const wantW = half * 2;
   const dV = (wantH / 2) / Math.tan(fov / 2);
   const dH = (wantW / 2) / (Math.tan(fov / 2) * camera.aspect);
-  const dist = Math.max(dV, dH) * 1.26;   // room above and below for the trays
+  const dist = Math.max(dV, dH) * margin;
   camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
   camera.lookAt(0, 0, 0.15);
   camera.updateProjectionMatrix();

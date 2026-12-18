@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
-  <link rel="stylesheet" href="style.css?v=29">
+  <link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
   <main class="stage">
@@ -103,7 +103,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=29";
+      from "../../auth.js?v=30";
 
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
@@ -116,7 +116,7 @@
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
 
-    import("../../friends.js?v=29").then((F) => {
+    import("../../friends.js?v=30").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
@@ -209,7 +209,7 @@
         // shadows. Python draws the overlays on top of it.
         try {
           ltext.textContent = "Setting the board…";
-          var B3 = await import("./board3d.js?v=29");
+          var B3 = await import("./board3d.js?v=30");
           var c3 = document.createElement("canvas");
           var r = canvas.getBoundingClientRect();
           await B3.init(c3, Math.round(r.width), Math.round(r.height),
@@ -226,7 +226,7 @@
         fill.style.width = "55%";
         ltext.textContent = "Reading the board…";
         // versioned, or a browser that cached yesterday's board keeps drawing it
-        var source = await (await fetch("game.py?v=29")).text();
+        var source = await (await fetch("game.py?v=30")).text();
         await pyodide.runPythonAsync(source);
         fill.style.width = "85%";
 
@@ -431,7 +431,10 @@
               // the host has started: drop the guest straight onto the board
               document.getElementById("mp-panel").classList.add("is-hidden");
               var startFn = window.__chessStartOnline;
-              if (startFn) startFn();
+              // the host plays White and the guest plays Black; the guest used
+              // to be started with no side and took White as well, so both
+              // devices moved the same pieces
+              if (startFn) startFn("b");
             }
           }
           if (m.started) roundStarted = true;
@@ -450,7 +453,7 @@
     async function friendsLoad() {
       if (window.kheloFriends) return window.kheloFriends;
       try {
-        window.kheloFriends = await import("../../friends.js?v=29");
+        window.kheloFriends = await import("../../friends.js?v=30");
         return window.kheloFriends;
       } catch (e) { return null; }
     }
@@ -659,17 +662,40 @@
       }
     });
 
-    // an invite from a friend lands here as ?room=CODE
+    // An invite from a friend lands here as ?room=CODE.
+    //
+    // This used to give up silently: it waited a fixed 800 ms and, if sign-in
+    // had not settled by then, returned without showing anything. The guest saw
+    // the chess menu and nothing else, and had to press ROOM and then Join by
+    // hand. Now the panel opens at once and we wait for sign-in properly.
     (function () {
       var want = "";
       try { want = new URLSearchParams(location.search).get("room") || ""; } catch (e) {}
       if (!want) return;
-      document.getElementById("mp-code").value = String(want).toUpperCase();
-      setTimeout(function () {
-        if (!(window.kheloSignedIn && window.kheloSignedIn())) return;
+      var code = String(want).toUpperCase();
+      var box = document.getElementById("mp-code");
+      if (box) box.value = code;
+
+      // show the panel immediately, so the guest can see it is working
+      document.getElementById("mp-panel").classList.remove("is-hidden");
+
+      var tries = 0;
+      (function attempt() {
+        tries++;
+        var signed = window.kheloSignedIn && window.kheloSignedIn();
+        if (!signed) {
+          if (tries < 60) { setTimeout(attempt, 250); return; }
+          document.getElementById("mp-open").click();   // falls back to the gate
+          return;
+        }
+        document.getElementById("mp-gate").classList.add("is-hidden");
+        document.getElementById("mp-form").classList.remove("is-hidden");
         document.getElementById("mp-open").click();
-        setTimeout(function () { document.getElementById("mp-join").click(); }, 500);
-      }, 800);
+        setTimeout(function () {
+          var j = document.getElementById("mp-join");
+          if (j && !j.disabled) j.click();
+        }, 400);
+      })();
     })();
 
     boot();
