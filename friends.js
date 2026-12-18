@@ -1,0 +1,224 @@
+// ---------------------------------------------------------------------------
+// Khelo - friends
+//
+//   friends/{uid}/{friendUid}      the people on my list
+//   requests/{uid}/{fromUid}       friend requests waiting for me  (the inbox)
+//   sent/{uid}/{toUid}             requests I have sent
+//   invites/{uid}/{fromUid}        game invites waiting for me     (the inbox)
+//   presence/{uid}                 heartbeat, so friends can see who is on
+// ---------------------------------------------------------------------------
+
+import { getDb, findByUsername } from "./auth.js";
+
+const PRESENCE_MS = 45000;      // how often we say "still here"
+const ONLINE_WINDOW = 90000;    // a beat older than this is treated as gone
+
+let conn = null;
+let heartbeat = null;
+let watching = [];
+
+async function ready() {
+  if (conn) return conn;
+  conn = await getDb();
+  return conn;
+}
+
+function stamp() { return Date.now(); }
+
+/** Say we are here, and which room we are in (or "" when not in one). */
+export async function setPresence(room) {
+  const c = await ready();
+  if (!c) return;
+  const ref = c.api.ref(c.db, "presence/" + c.uid);
+  const write = () => c.api.set(ref, { at: stamp(), room: room || "" }).catch(() => {});
+  await write();
+  // the database clears it for us if the tab dies
+  try { c.api.onDisconnect(ref).remove(); } catch (e) {}
+  if (!heartbeat) heartbeat = setInterval(write, PRESENCE_MS);
+}
+
+export async function clearPresence() {
+  const c = await ready();
+  if (!c) return;
+  if (heartbeat) { clearInterval(heartbeat); heartbeat = null; }
+  try { await c.api.remove(c.api.ref(c.db, "presence/" + c.uid)); } catch (e) {}
+}
+
+function online(last) {
+  return !!last && (Date.now() - Number(last.at || 0)) < ONLINE_WINDOW;
+}
+
+/** My friend list, with online state and the room they are in. */
+export async function listFriends() {
+  const c = await ready();
+  if (!c) return [];
+  let mine = {};
+  try {
+    const snap = await c.api.get(c.api.ref(c.db, "friends/" + c.uid));
+    if (snap.exists()) mine = snap.val() || {};
+  } catch (e) { return []; }
+
+  const ids = Object.keys(mine);
+  if (!ids.length) return [];
+
+  const out = await Promise.all(ids.map(async (id) => {
+    let p = {};
+    try {
+      const s = await c.api.get(c.api.ref(c.db, "presence/" + id));
+      if (s.exists()) p = s.val() || {};
+    } catch (e) {}
+    return {
+      uid: id,
+      username: (mine[id] && mine[id].username) || "Player",
+      online: online(p),
+      room: p.room || ""
+    };
+  }));
+
+  out.sort((a, b) => (b.online ? 1 : 0) - (a.online ? 1 : 0) ||
+                     a.username.localeCompare(b.username));
+  return out;
+}
+
+/** Friend requests waiting for me. */
+export async function listRequests() {
+  const c = await ready();
+  if (!c) return [];
+  try {
+    const snap = await c.api.get(c.api.ref(c.db, "requests/" + c.uid));
+    if (!snap.exists()) return [];
+    const v = snap.val() || {};
+    return Object.keys(v).map((id) => ({
+      uid: id, username: (v[id] && v[id].username) || "Player",
+      at: (v[id] && v[id].at) || 0
+    })).sort((a, b) => b.at - a.at);
+  } catch (e) { return []; }
+}
+
+/** Game invites waiting for me. */
+export async function listInvites() {
+  const c = await ready();
+  if (!c) return [];
+  try {
+    const snap = await c.api.get(c.api.ref(c.db, "invites/" + c.uid));
+    if (!snap.exists()) return [];
+    const v = snap.val() || {};
+    return Object.keys(v).map((id) => ({
+      uid: id, username: (v[id] && v[id].username) || "Player",
+      room: (v[id] && v[id].room) || "", at: (v[id] && v[id].at) || 0
+    })).filter((x) => x.room).sort((a, b) => b.at - a.at);
+  } catch (e) { return []; }
+}
+
+/** Everyone who has sent me a request, so the button can say "Requested". */
+export async function listSent() {
+  const c = await ready();
+  if (!c) return {};
+  try {
+    const snap = await c.api.get(c.api.ref(c.db, "sent/" + c.uid));
+    return snap.exists() ? (snap.val() || {}) : {};
+  } catch (e) { return {}; }
+}
+
+/** Ask someone to be friends. Returns { ok, error? }. */
+export async function sendRequest(toUid, myName) {
+  const c = await ready();
+  if (!c) return { ok: false, error: "Sign in first." };
+  if (toUid === c.uid) return { ok: false, error: "That is you." };
+
+  try {
+    const already = await c.api.get(c.api.ref(c.db, "friends/" + c.uid + "/" + toUid));
+    if (already.exists()) return { ok: false, error: "Already on your friend list." };
+  } catch (e) {}
+
+  const name = myName || "Player";
+  try {
+    await c.api.set(c.api.ref(c.db, "requests/" + toUid + "/" + c.uid),
+                    { username: name, at: stamp() });
+    await c.api.set(c.api.ref(c.db, "sent/" + c.uid + "/" + toUid), { at: stamp() });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: "Could not send the request. Try again." };
+  }
+}
+
+/** Accept a request: both lists get the other person. */
+export async function acceptRequest(fromUid, fromName, myName) {
+  const c = await ready();
+  if (!c) return { ok: false, error: "Sign in first." };
+  try {
+    await c.api.set(c.api.ref(c.db, "friends/" + c.uid + "/" + fromUid),
+                    { username: fromName || "Player", at: stamp() });
+    await c.api.set(c.api.ref(c.db, "friends/" + fromUid + "/" + c.uid),
+                    { username: myName || "Player", at: stamp() });
+    await c.api.remove(c.api.ref(c.db, "requests/" + c.uid + "/" + fromUid));
+    await c.api.remove(c.api.ref(c.db, "sent/" + fromUid + "/" + c.uid));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: "Could not accept that request." };
+  }
+}
+
+/** Reject a request: it disappears, and they may ask again later. */
+export async function rejectRequest(fromUid) {
+  const c = await ready();
+  if (!c) return { ok: false, error: "Sign in first." };
+  try {
+    await c.api.remove(c.api.ref(c.db, "requests/" + c.uid + "/" + fromUid));
+    await c.api.remove(c.api.ref(c.db, "sent/" + fromUid + "/" + c.uid));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: "Could not reject that request." };
+  }
+}
+
+/** Drop somebody from my list (theirs keeps us, so they can re-add). */
+export async function removeFriend(uid) {
+  const c = await ready();
+  if (!c) return { ok: false };
+  try {
+    await c.api.remove(c.api.ref(c.db, "friends/" + c.uid + "/" + uid));
+    return { ok: true };
+  } catch (e) { return { ok: false }; }
+}
+
+/** Invite a friend into the room I am sitting in. */
+export async function inviteToRoom(friendUid, room, myName) {
+  const c = await ready();
+  if (!c || !room) return { ok: false, error: "Open a room first." };
+  try {
+    await c.api.set(c.api.ref(c.db, "invites/" + friendUid + "/" + c.uid),
+                    { room: String(room).toUpperCase(), username: myName || "Player",
+                      at: stamp() });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: "Could not send the invite." };
+  }
+}
+
+export async function dismissInvite(fromUid) {
+  const c = await ready();
+  if (!c) return;
+  try { await c.api.remove(c.api.ref(c.db, "invites/" + c.uid + "/" + fromUid)); } catch (e) {}
+}
+
+/** Live updates: calls back whenever anything in my inbox changes. */
+export function watch(cb) {
+  ready().then((c) => {
+    if (!c) return;
+    const paths = ["friends/" + c.uid, "requests/" + c.uid, "invites/" + c.uid];
+    paths.forEach((p) => {
+      const ref = c.api.ref(c.db, p);
+      const fn = () => { cb(); };
+      try { c.api.onValue(ref, fn); } catch (e) {}
+      watching.push(ref);
+    });
+  }).catch(() => {});
+}
+
+export function stopWatching() {
+  watching.forEach((r) => { try { r.off ? r.off() : null; } catch (e) {} });
+  watching = [];
+}
+
+export { findByUsername };

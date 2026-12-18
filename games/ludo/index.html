@@ -456,6 +456,23 @@
       var startBtn = document.getElementById("mp-start");
       var say = function (t) { status.textContent = t || ""; };
 
+      // an invite from a friend lands here as ?room=CODE - walk straight in
+      (function () {
+        var want = "";
+        try { want = new URLSearchParams(location.search).get("room") || ""; } catch (e) {}
+        if (!want) return;
+        var box = document.getElementById("mp-code");
+        if (box) box.value = String(want).toUpperCase();
+        setTimeout(function () {
+          if (!(window.kheloSignedIn && window.kheloSignedIn())) return;
+          document.getElementById("mp-open").click();
+          setTimeout(function () {
+            var j = document.getElementById("mp-join");
+            if (j) j.click();
+          }, 500);
+        }, 700);
+      })();
+
       document.getElementById("mp-open").addEventListener("click", async function () {
         showYou();
         // a room needs an account - it is what makes your seat yours
@@ -536,6 +553,8 @@
           mpNames[M.me()] = myName;
           var room = await M.enter(want, myName);
           codeEl.textContent = room;
+          try { localStorage.setItem("khelo_room", room); } catch (e) {}
+          if (window.kheloSetPresence) window.kheloSetPresence(room);
           formEl.classList.add("is-hidden");
           roomEl.classList.remove("is-hidden");
           mpLive = true;
@@ -692,6 +711,8 @@
       document.getElementById("mp-leave").addEventListener("click", async function () {
         try { var M = await mpLoad(); await M.leave(); } catch (e) {}
         mpLive = false;
+        try { localStorage.removeItem("khelo_room"); } catch (e) {}
+        if (window.kheloSetPresence) window.kheloSetPresence("");
         seatsLocked = false;
         roundStarted = false;
         lastSnap = "";
@@ -1082,6 +1103,15 @@
     window.kheloSignIn = () => signIn();
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
+
+    // friends.js keeps a heartbeat so friends can see who is around, and the
+    // room they are sitting in
+    import("../../friends.js?v=3").then((F) => {
+      window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
+      let saved = "";
+      try { saved = localStorage.getItem("khelo_room") || ""; } catch (e) {}
+      F.setPresence(saved).catch(() => {});
+    }).catch(() => {});
   </script>
 </body>
 </html>

@@ -277,6 +277,33 @@ export async function setUsername(raw) {
   return { ok: true, username: name };
 }
 
+// ---- sharing the connection ---------------------------------------------
+
+/** The database handle, for the modules that keep their own data. */
+export async function getDb() {
+  await load();
+  if (!db || !currentUser) return null;
+  return { db, api: dbMod, uid: currentUser.uid, user: currentUser };
+}
+
+/** Look up who owns a username. Returns { uid, username } or null. */
+export async function findByUsername(name) {
+  await load();
+  const key = String(name || "").trim().toLowerCase();
+  if (!key) return null;
+  try {
+    const snap = await dbMod.get(dbMod.ref(db, "usernames/" + key));
+    if (!snap.exists()) return null;
+    const uid = snap.val();
+    const p = await dbMod.get(dbMod.ref(db, "users/" + uid));
+    const v = p.exists() ? p.val() : {};
+    return { uid, username: v.username || v.name || key,
+             photo: v.photo || "", name: v.name || "" };
+  } catch (e) {
+    return null;
+  }
+}
+
 // ---- the little chip in the top bar -------------------------------------
 
 function el(tag, cls, text) {

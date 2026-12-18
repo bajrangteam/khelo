@@ -391,4 +391,36 @@ works:
 2. **Authentication -> Settings -> Authorized domains -> add** `bajrangteam.github.io`
 
 `games/ludo/SETUP.md` walks through both.
+## Friends
+
+`friends.html` is the hub: your list, who is online, and a mailbox.
+
+| What | How it works |
+|---|---|
+| Add a friend | Search the username they picked, then "Add friend" |
+| Friend request | Lands in their mailbox; they Accept or Reject it |
+| Accept | Both friend lists get the other person, the request disappears |
+| Reject | The request disappears and they may ask again later |
+| Invite to play | Pick a friend from your list while you are in a room |
+| Join an invite | "Join" in the mailbox opens the game straight into that room |
+
+No more sending room codes round: an invite carries the code, and the link
+opens the room for them.
+
+Online dots come from a heartbeat at `presence/{uid}`, which the database
+clears by itself if a tab closes. A beat older than 90 seconds is treated as
+offline.
+
+Data lives in the Realtime Database:
+
+```
+friends/{uid}/{friendUid}    my list
+requests/{uid}/{fromUid}     friend requests waiting for me
+sent/{uid}/{toUid}           requests I have sent
+invites/{uid}/{fromUid}      game invites waiting for me
+presence/{uid}               heartbeat and current room
+```
+
+`database.rules.json` in the repo root covers all of it — paste it into
+Firebase, Realtime Database, Rules.
 

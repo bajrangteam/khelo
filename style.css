@@ -649,3 +649,64 @@ body {
 }
 
 .btn-inline { margin-top: 0; padding: 10px 16px; font-size: 13.5px; }
+
+/* ---------------- friends ---------------- */
+.fsec { margin-bottom: 30px; }
+
+.fcount { color: var(--dim); font-weight: 700; font-size: 13px; }
+
+.flist { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
+
+.frow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 11px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.fname { font-weight: 800; font-size: 14px; }
+
+.fmeta { color: var(--dim); font-size: 12.5px; flex: 1 1 auto; min-width: 90px; }
+
+.facts { display: flex; gap: 7px; margin-left: auto; }
+
+.fbtn {
+  padding: 7px 13px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: rgba(20, 30, 56, 0.8);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fbtn:hover:not(:disabled) { color: var(--ink); border-color: rgba(140, 190, 255, 0.45); }
+
+.fbtn-primary {
+  background: linear-gradient(150deg, #7fe3ff, #3b8bff);
+  border-color: transparent;
+  color: #06101f;
+}
+
+.fbtn:disabled { opacity: 0.5; cursor: default; }
+
+.fdot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: #47506b;
+}
+
+.fdot.on { background: #35d07f; box-shadow: 0 0 0 3px rgba(53, 208, 127, 0.18); }
+
+@media (max-width: 560px) {
+  .frow { align-items: flex-start; }
+  .facts { margin-left: 0; width: 100%; }
+}

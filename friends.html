@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b18">
+  <title>Friends - Khelo</title>
+  <meta name="description" content="Your Khelo friends: see who is online, invite them to your room, and answer friend requests.">
+  <link rel="canonical" href="https://bajrangteam.github.io/khelo/friends.html">
+  <meta name="robots" content="noindex,follow">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="shortcut icon" href="favicon-48.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css?v=3">
+</head>
+<body>
+  <div class="glow" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="./"><span class="mark">K</span>KHELO</a>
+    <div class="top-right">
+      <a class="pill" href="./">All games</a>
+      <a class="pill" href="profile.html">Profile</a>
+      <div id="auth-slot"></div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="profile-head">
+      <div>
+        <h1>Friends</h1>
+        <p id="who" class="lede">Sign in to add friends and play without sharing codes.</p>
+      </div>
+    </section>
+
+    <section id="signed-out" class="profile-card" hidden>
+      <h2>Sign in first</h2>
+      <p class="lede">Friends are tied to your account, so sign in to use this page.</p>
+      <button id="signin" class="btn-primary" type="button">Sign in with Google</button>
+      <p id="err" class="profile-err" hidden></p>
+    </section>
+
+    <section id="signed-in" hidden>
+
+      <div id="inbox" class="fsec" hidden>
+        <h2 class="profile-h2">Mail <span id="mail-count" class="fcount"></span></h2>
+        <div id="mail-list" class="flist"></div>
+      </div>
+
+      <div class="fsec">
+        <h2 class="profile-h2">Add a friend</h2>
+        <p class="lede">Type the username they picked on their profile.</p>
+        <div class="name-form">
+          <input id="find-input" class="name-input" type="text" maxlength="20"
+                 placeholder="username" autocomplete="off" autocapitalize="off"
+                 spellcheck="false" aria-label="Find a player by username">
+          <button id="find-btn" class="btn-primary btn-inline" type="button">Find</button>
+        </div>
+        <p id="find-err" class="profile-err" hidden></p>
+        <div id="find-result" class="flist"></div>
+      </div>
+
+      <div class="fsec">
+        <h2 class="profile-h2">Your friends <span id="friend-count" class="fcount"></span></h2>
+        <div id="friend-list" class="flist"></div>
+      </div>
+
+      <div class="fsec">
+        <h2 class="profile-h2">Your room</h2>
+        <p class="lede">Open a room in a game, then come back and invite friends from the list above.</p>
+        <div class="name-form">
+          <input id="room-input" class="name-input" type="text" maxlength="5"
+                 placeholder="ROOM CODE" autocomplete="off" spellcheck="false"
+                 aria-label="Your room code">
+          <button id="room-save" class="btn-ghost btn-inline" type="button">Set room</button>
+        </div>
+        <p id="room-note" class="lede"></p>
+      </div>
+
+      <div class="profile-actions">
+        <a class="btn-ghost" href="./">Back to the games</a>
+        <a class="btn-ghost" href="profile.html">Your profile</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Built with Python, Pyodide and a lot of coffee.</span>
+    <span class="foot-dot">&#9679;</span>
+    <span>Everything runs on your device.</span>
+  </footer>
+
+  <script type="module">
+    import { init, user, onAuth, signIn, mountChip, cachedUsername, findByUsername }
+      from "./auth.js?v=3";
+    import { listFriends, listRequests, listInvites, listSent, sendRequest,
+             acceptRequest, rejectRequest, removeFriend, inviteToRoom, dismissInvite,
+             setPresence, watch } from "./friends.js?v=3";
+
+    mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
+
+    const $ = (id) => document.getElementById(id);
+    const myName = () => cachedUsername() ||
+                        ((user() || {}).displayName || "Player");
+    let roomCode = "";
+
+    try { roomCode = localStorage.getItem("khelo_room") || ""; } catch (e) {}
+
+    function paint(u) {
+      const out = $("signed-out"), inn = $("signed-in");
+      if (!u) {
+        $("who").textContent = "Sign in to add friends and play without sharing codes.";
+        out.hidden = false; inn.hidden = true;
+        return;
+      }
+      $("who").textContent = "Signed in as " + myName();
+      out.hidden = true; inn.hidden = false;
+      refresh();
+      watch(() => refresh());
+      setPresence(roomCode).catch(() => {});
+      if (roomCode) $("room-input").value = roomCode;
+    }
+
+    function row(html, cls) {
+      const d = document.createElement("div");
+      d.className = "frow" + (cls ? " " + cls : "");
+      d.innerHTML = html;
+      return d;
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    async function refresh() {
+      const [friends, reqs, invs, sent] = await Promise.all([
+        listFriends(), listRequests(), listInvites(), listSent()
+      ]);
+
+      // ---- mail: friend requests and game invites in one place ----
+      const mail = $("mail-list");
+      mail.innerHTML = "";
+      let mailCount = 0;
+
+      invs.forEach((iv) => {
+        mailCount++;
+        const r = row(
+          '<span class="fname">' + escapeHtml(iv.username) + '</span>' +
+          '<span class="fmeta">invited you to room ' + escapeHtml(iv.room) + '</span>' +
+          '<span class="facts">' +
+            '<button class="fbtn fbtn-primary" data-join="' + escapeHtml(iv.room) + '">Join</button>' +
+            '<button class="fbtn" data-dismiss="' + escapeHtml(iv.uid) + '">Dismiss</button>' +
+          '</span>');
+        mail.appendChild(r);
+      });
+
+      reqs.forEach((rq) => {
+        mailCount++;
+        const r = row(
+          '<span class="fname">' + escapeHtml(rq.username) + '</span>' +
+          '<span class="fmeta">wants to be friends</span>' +
+          '<span class="facts">' +
+            '<button class="fbtn fbtn-primary" data-accept="' + escapeHtml(rq.uid) +
+              '" data-name="' + escapeHtml(rq.username) + '">Accept</button>' +
+            '<button class="fbtn" data-reject="' + escapeHtml(rq.uid) + '">Reject</button>' +
+          '</span>');
+        mail.appendChild(r);
+      });
+
+      $("inbox").hidden = mailCount === 0;
+      $("mail-count").textContent = mailCount ? "(" + mailCount + ")" : "";
+
+      // ---- the friend list ----
+      const fl = $("friend-list");
+      fl.innerHTML = "";
+      $("friend-count").textContent = friends.length ? "(" + friends.length + ")" : "";
+      if (!friends.length) {
+        fl.innerHTML = '<p class="lede">Nobody yet. Find a friend by username above.</p>';
+      }
+      friends.forEach((f) => {
+        const dot = f.online ? "on" : "off";
+        const where = f.online ? (f.room ? "in room " + escapeHtml(f.room) : "online")
+                               : "offline";
+        const r = row(
+          '<span class="fdot ' + dot + '"></span>' +
+          '<span class="fname">' + escapeHtml(f.username) + '</span>' +
+          '<span class="fmeta">' + where + '</span>' +
+          '<span class="facts">' +
+            '<button class="fbtn fbtn-primary" data-invite="' + escapeHtml(f.uid) +
+              '" data-fname="' + escapeHtml(f.username) + '"' +
+              (roomCode ? '' : ' disabled title="Set a room below first"') + '>Invite</button>' +
+            '<button class="fbtn" data-remove="' + escapeHtml(f.uid) + '">Remove</button>' +
+          '</span>');
+        fl.appendChild(r);
+      });
+
+      $("room-note").textContent = roomCode
+        ? "Invites will carry room " + roomCode + "."
+        : "No room set - invites are switched off until you set one.";
+
+      wire(sent, friends);
+    }
+
+    function wire(sent, friends) {
+      $("mail-list").querySelectorAll("[data-join]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const code = b.dataset.join;
+          try { localStorage.setItem("khelo_room", code); } catch (e) {}
+          location.href = "games/ludo/?room=" + encodeURIComponent(code);
+        });
+      });
+      $("mail-list").querySelectorAll("[data-dismiss]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          await dismissInvite(b.dataset.dismiss);
+          refresh();
+        });
+      });
+      $("mail-list").querySelectorAll("[data-accept]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          await acceptRequest(b.dataset.accept, b.dataset.name, myName());
+          refresh();
+        });
+      });
+      $("mail-list").querySelectorAll("[data-reject]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          await rejectRequest(b.dataset.reject);
+          refresh();
+        });
+      });
+      $("friend-list").querySelectorAll("[data-invite]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          if (!roomCode) { $("room-note").textContent = "Set a room code first."; return; }
+          b.disabled = true;
+          const r = await inviteToRoom(b.dataset.invite, roomCode, myName());
+          b.textContent = r.ok ? "Invited" : "Failed";
+          setTimeout(() => { b.disabled = false; b.textContent = "Invite"; }, 2500);
+        });
+      });
+      $("friend-list").querySelectorAll("[data-remove]").forEach((b) => {
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          await removeFriend(b.dataset.remove);
+          refresh();
+        });
+      });
+    }
+
+    // ---- finding somebody ----
+    $("find-btn").addEventListener("click", find);
+    $("find-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); find(); }
+    });
+
+    async function find() {
+      const box = $("find-result");
+      const err = $("find-err");
+      box.innerHTML = "";
+      err.hidden = true;
+      const q = $("find-input").value.trim();
+      if (!q) { err.textContent = "Type a username."; err.hidden = false; return; }
+
+      $("find-btn").disabled = true;
+      const found = await findByUsername(q);
+      $("find-btn").disabled = false;
+
+      if (!found) {
+        err.textContent = "Nobody is using that username.";
+        err.hidden = false;
+        return;
+      }
+      if (found.uid === (user() || {}).uid) {
+        err.textContent = "That is you.";
+        err.hidden = false;
+        return;
+      }
+      const sent = await listSent();
+      const asked = !!sent[found.uid];
+      const r = row(
+        '<span class="fname">' + escapeHtml(found.username) + '</span>' +
+        '<span class="fmeta">' + (asked ? "Request sent" : "Add them?") + '</span>' +
+        '<span class="facts">' +
+          '<button class="fbtn fbtn-primary" data-add="' + escapeHtml(found.uid) + '"' +
+            (asked ? ' disabled' : '') + '>' +
+            (asked ? "Requested" : "Add friend") + '</button>' +
+        '</span>');
+      box.appendChild(r);
+      const addBtn = r.querySelector("[data-add]");
+      if (addBtn && !asked) {
+        addBtn.addEventListener("click", async () => {
+          addBtn.disabled = true;
+          addBtn.textContent = "Sending…";
+          const res = await sendRequest(found.uid, myName());
+          if (res.ok) { addBtn.textContent = "Requested"; }
+          else {
+            addBtn.disabled = false;
+            addBtn.textContent = "Add friend";
+            err.textContent = res.error || "Could not send.";
+            err.hidden = false;
+          }
+        });
+      }
+    }
+
+    // ---- the room code this player is sitting in ----
+    $("room-save").addEventListener("click", async () => {
+      const v = $("room-input").value.trim().toUpperCase();
+      roomCode = v;
+      try {
+        if (v) localStorage.setItem("khelo_room", v);
+        else localStorage.removeItem("khelo_room");
+      } catch (e) {}
+      await setPresence(roomCode);
+      refresh();
+    });
+
+    $("signin").addEventListener("click", async () => {
+      const b = $("signin");
+      b.disabled = true; b.textContent = "Signing in…";
+      $("err").hidden = true;
+      try { await signIn(); }
+      catch (e) { $("err").textContent = e.message; $("err").hidden = false; }
+      b.disabled = false; b.textContent = "Sign in with Google";
+    });
+
+    onAuth(paint);
+    init().catch(() => {});
+    paint(user());
+  </script>
+</body>
+</html>
