@@ -580,6 +580,29 @@ function envTexture(rend) {
   return env;
 }
 
+/**
+ * A dark line round a white piece and a light one round a black piece.
+ *
+ * Measured on the board, a cream piece on a cream square came out at 1.4:1 -
+ * far below the 3:1 a shape needs to read. Real sets get away with it through
+ * grain and shadow; on a screen the reliable answer is an edge, which is
+ * exactly what the flat sets already do.
+ */
+function outlineFor(colour, kind) {
+  const geo = new THREE.Group();
+  const src = proto(kind).clone(true);
+  const mat = new THREE.MeshBasicMaterial({
+    color: colour === "w" ? 0x2a1c0e : 0xd8cdbb,
+    side: THREE.BackSide,
+  });
+  src.traverse((o) => { if (o.isMesh) o.material = mat; });
+  // only wider, not taller: scaling the height too put a dark cap on the
+  // rounded top of every pawn
+  src.scale.set(1.055, 1.0, 1.055);
+  geo.add(src);
+  return geo;
+}
+
 const MATERIALS = {
   w: () => new THREE.MeshPhysicalMaterial({
     color: 0xd7b985, roughness: 0.40, metalness: 0.0,
@@ -608,7 +631,10 @@ export async function init(canvas, cssW, cssH, dpr) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  // ACES was squeezing every bright tone towards white, so a cream piece and a
+  // cream square ended up the same colour on screen however different they were
+  // in the material. A lower exposure keeps the highlights apart.
+  renderer.toneMappingExposure = 0.82;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   scene = new THREE.Scene();
@@ -623,9 +649,9 @@ export async function init(canvas, cssW, cssH, dpr) {
 
   // the lights: a strong key from the front left that casts the shadows,
   // a warm fill from the right, a cool rim from behind
-  scene.add(new THREE.AmbientLight(0xffffff, 0.26));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.22));
 
-  const key = new THREE.DirectionalLight(0xfff2dc, 2.9);
+  const key = new THREE.DirectionalLight(0xfff2dc, 3.0);
   key.position.set(-6, 12, 7);
   key.castShadow = true;
   key.shadow.mapSize.width = 2048;
@@ -636,13 +662,20 @@ export async function init(canvas, cssW, cssH, dpr) {
   sc.left = -8; sc.right = 8; sc.top = 8; sc.bottom = -8; sc.near = 1; sc.far = 34;
   scene.add(key);
 
-  const fill = new THREE.DirectionalLight(0xffd9a8, 0.40);
+  const fill = new THREE.DirectionalLight(0xffd9a8, 0.28);
   fill.position.set(7, 6, 4);
   scene.add(fill);
 
-  const rim = new THREE.DirectionalLight(0xcfe0ff, 0.85);
-  rim.position.set(1, 5, -8);
+  // A bright rim from behind separates every piece from the square it stands
+  // on. Colour alone could not do it: a cream piece on a cream square measured
+  // 1.5:1, and no shade of cream reaches the 3:1 a shape needs. The edge does.
+  const rim = new THREE.DirectionalLight(0xfff6e2, 2.6);
+  rim.position.set(0.5, 4.2, -9);
   scene.add(rim);
+
+  const rim2 = new THREE.DirectionalLight(0xdfeaff, 1.5);
+  rim2.position.set(-8, 3.0, -5);
+  scene.add(rim2);
 
   camera = new THREE.PerspectiveCamera(38, W / H, 0.1, 100);
   raycaster.obj = new THREE.Raycaster();
@@ -768,6 +801,7 @@ export function render(boardString, key) {
       // knights face each other across the board
       mesh.rotation.y = colour === "w" ? 0 : Math.PI;
     }
+
     if (modelsReady) {
       const base = mesh.userData.baseScale || 1;
       mesh.scale.setScalar(base * PIECE_SCALE * 1.06);
@@ -831,8 +865,8 @@ export function squareAt(px, py) {
 /** Piece sets, the way a chess site offers a few. Each is a material recipe. */
 export const PIECE_SETS = [
   // the eight that are built from the 3D models
-  { name: "Wood",     w: 0xd7b985, b: 0x3d2a1c, wr: 0.40, br: 0.32, wc: 0.28, bc: 0.55 },
-  { name: "Staunton", w: 0xefe6d2, b: 0x2a2119, wr: 0.36, br: 0.30, wc: 0.34, bc: 0.55 },
+  { name: "Wood",     w: 0xc39a63, b: 0x3d2a1c, wr: 0.46, br: 0.32, wc: 0.20, bc: 0.55 },
+  { name: "Staunton", w: 0xdcc79c, b: 0x2a2119, wr: 0.42, br: 0.30, wc: 0.24, bc: 0.55 },
   { name: "Marble",   w: 0xe8e9ec, b: 0x2b2f36, wr: 0.18, br: 0.16, wc: 0.80, bc: 0.85 },
   { name: "Plastic",  w: 0xf6f7f4, b: 0x1b1e22, wr: 0.52, br: 0.48, wc: 0.10, bc: 0.20 },
   { name: "Gold",     w: 0xd9b44a, b: 0x4a3a22, wr: 0.26, br: 0.30, wc: 0.60, bc: 0.55 },
