@@ -251,7 +251,7 @@ html.fs-on #game { border-radius: 10px; }
 .mp-code { font-size: 34px; font-weight: 900; letter-spacing: 8px;
   text-align: center; padding: 10px 0 12px; color: #7ef0c0; cursor: pointer; }
 .mp-sep { height: 1px; background: rgba(150, 180, 240, 0.18); margin: 4px 0; }
-.ctrl-text { font-size: 12px; font-weight: 800; }
+.ctrl-text { font-size: 12px; font-weight: 800; width: auto; min-width: var(--touch); padding: 0 11px; }
 
 /* who is in the room */
 .mp-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 4px; }

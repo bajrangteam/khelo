@@ -261,7 +261,7 @@ html.fs-on #hud { border-radius: 0; }
 }
 .mp-status { margin: 0; min-height: 18px; font-size: 12px; color: #ffd23f; }
 
-.ctrl-text { font-size: 12px; font-weight: 800; letter-spacing: 0.5px; }
+.ctrl-text { font-size: 12px; font-weight: 800; letter-spacing: 0.5px; width: auto; min-width: var(--touch); padding: 0 11px; }
 
 .mp-code {
   font-size: 34px;
