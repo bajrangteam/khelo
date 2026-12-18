@@ -437,3 +437,5 @@ change one of those files.** Two different specifiers for the same file (`auth.j
 keeps using it - which looks exactly like a fix that did not work, or a page
 that stops loading because it imports a function the cached file does not have.
 
+**Bump that number everywhere, in every page and inside `friends.js`, whenever you
+change one of those files.** Two different specifiers for the same file (`auth.js` and `auth.js?v=5`) make the browser load it twice, as two separate modules with two separate ideas of who is signed in - which shows up as "Sign in first" on a page that is plainly signed in.
