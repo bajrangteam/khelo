@@ -55,6 +55,8 @@ theme = 0                       # index into BOARDS
 piece_style = 0                 # index into PIECE_SETS
 coords_on = True
 view_2d = False                 # flat board instead of the 3D one
+look_open = False               # the quick look panel, over the board
+LOOK_ROWS = []                  # (kind, index, x, y, w, h)
 highlight_last = True
 show_moves = True
 set_tab = "boards"              # boards | pieces | game
@@ -688,11 +690,11 @@ PIECE_SETS = [
     {"name": "Ivory",    "kind": "3d", "w": "#f3e9d2", "b": "#6b3f2a"},
     {"name": "Rosewood", "kind": "3d", "w": "#e6c9a8", "b": "#5a2320"},
     # --- flat ---
-    {"name": "Solid",    "kind": "2d", "w": "#fdfaf2", "b": "#20242a"},
-    {"name": "Outline",  "kind": "2d", "w": "#ffffff", "b": "#111111"},
-    {"name": "Bold",     "kind": "2d", "w": "#f8f4e6", "b": "#15181c"},
-    {"name": "Mono",     "kind": "2d", "w": "#d8d8d8", "b": "#2a2a2a"},
-    {"name": "Shadow",   "kind": "2d", "w": "#fdfaf2", "b": "#1a1d21"},
+    {"name": "Solid",    "kind": "2d", "w": "#f4e3c0", "b": "#1a1c20"},
+    {"name": "Outline",  "kind": "2d", "w": "#f7ead0", "b": "#20242a"},
+    {"name": "Bold",     "kind": "2d", "w": "#f2ddb4", "b": "#141619"},
+    {"name": "Mono",     "kind": "2d", "w": "#e4d8c2", "b": "#33363b"},
+    {"name": "Shadow",   "kind": "2d", "w": "#f6e7c8", "b": "#181b1f"},
 ]
 
 PIECE_SWATCH = [(x["w"], x["b"]) for x in PIECE_SETS]
@@ -724,6 +726,7 @@ BTN_SETTINGS = (0, 0, 0, 0)
 BTN_TWO = (0, 0, 0, 0)
 BTN_ROOM = (0, 0, 0, 0)
 BTN_EXIT = (0, 0, 0, 0)
+BTN_LOOK = (0, 0, 0, 0)
 SET_ROWS = []            # (key, x, y, w, h, value)
 PROMO_RECTS = []         # (piece, x, y, w, h)
 
@@ -1381,6 +1384,7 @@ def _side_buttons():
         y = H - s - 10.0 * UI
         BTN_MENU = (left, y, s, s)
         BTN_RESTART = (left + s + 8 * UI, y, s, s)
+        BTN_LOOK = (left + (s + 8 * UI) * 2, y, s, s)
         BTN_UNDO = (right - s, y, s, s)
         BTN_HINT = (right - s * 2 - 8 * UI, y, s, s)
         return
@@ -1389,6 +1393,7 @@ def _side_buttons():
     x = min(right + 16 * UI, W - s - 8 * UI)
     BTN_MENU = (x, max(top, 8 * UI), s, s)
     BTN_RESTART = (x, max(top, 8 * UI) + s + 8 * UI, s, s)
+    BTN_LOOK = (x, max(top, 8 * UI) + (s + 8 * UI) * 2, s, s)
     BTN_UNDO = (x, min(bottom, H - 8 * UI) - s, s, s)
     BTN_HINT = (x, min(bottom, H - 8 * UI) - s * 2 - 8 * UI, s, s)
 
@@ -1501,7 +1506,9 @@ def _flat_piece(p, cx, cy, cell, st):
     white = p.isupper()
     g = GLYPH.get(p, "?")
     fill = st["w"] if white else st["b"]
-    edge = "#2b1d12" if white else "#0d0f11"
+    # White needs a dark edge to sit on a pale square; Black needs a light one
+    # to sit on a dark square. Without both, one side vanishes.
+    edge = "#3a2a18" if white else "#9aa3ad"
     ctx.font = "%dpx serif" % int(cell * 0.82)
     ctx.textAlign = "center"
     ctx.textBaseline = "middle"
@@ -1537,6 +1544,31 @@ def _flat_piece(p, cx, cy, cell, st):
     ctx.strokeText(g, cx, cy)
     ctx.fillStyle = fill
     ctx.fillText(g, cx, cy)
+
+
+def _draw_trays(x0, y0, size, cell):
+    """
+    What each side has taken, in the margins beside the board. They sit outside
+    the playing area, so they never cover a square.
+
+    Left  = the white pieces Black has taken
+    Right = the black pieces White has taken
+    """
+    st = PIECE_SETS[max(0, min(len(PIECE_SETS) - 1, piece_style))]
+    gsize = cell * 0.50
+    step = gsize * 0.90
+
+    def column(taken, up, side_x):
+        for i, pc in enumerate(taken[-10:]):
+            cy = y0 + gsize * 0.6 + step * i if up else y0 + size - gsize * 0.6 - step * i
+            if cy < y0 or cy > y0 + size:
+                break
+            _flat_piece(pc, side_x, cy, gsize, st)
+
+    if captured_by_black:
+        column(captured_by_black, True, x0 - cell * 0.58)
+    if captured_by_white:
+        column(captured_by_white, True, x0 + size + cell * 0.58)
 
 
 def draw_play():
@@ -1620,6 +1652,7 @@ def draw_play():
 
     _btn(BTN_MENU, _icon_menu, False)
     _btn(BTN_RESTART, _icon_restart, False)
+    _btn(BTN_LOOK, _icon_palette, look_open)
     if players_mode != "online":
         _btn(BTN_HINT, _icon_bulb, hint_move is not None)
     _btn(BTN_UNDO, _icon_undo, False)
@@ -1635,6 +1668,9 @@ def draw_play():
              max(10, BOARD * 0.034), "#cbbba6")
         _txt("Tap to play again", cx, cy + BOARD * 0.095,
              max(9, BOARD * 0.028), "#8fa3c0")
+
+    if look_open:
+        _draw_look_panel(_l, _t, _r, _b)
 
     if pending_promotion:
         _draw_promotion()
@@ -2075,6 +2111,31 @@ def tap(x, y):
             mode = "menu"
         return
 
+    # --- the quick look panel, when it is open ---
+    if look_open:
+        for (kind, idx, rx, ry, rw, rh) in LOOK_ROWS:
+            if not (rx <= x <= rx + rw and ry <= y <= ry + rh):
+                continue
+            if kind == "board":
+                globals()["theme"] = idx
+            elif kind == "piece":
+                globals()["piece_style"] = idx
+                globals()["view_2d"] = (PIECE_SETS[idx]["kind"] == "2d")
+            elif kind == "all":
+                globals()["look_open"] = False
+                mode = "settings"
+                globals()["set_tab"] = "boards"
+                return
+            elif kind == "close":
+                globals()["look_open"] = False
+                return
+            _apply_look()
+            _save_prefs()
+            return
+        # a tap outside the panel closes it
+        globals()["look_open"] = False
+        return
+
     # --- playing ---
     if pending_promotion:
         for (kind, rx, ry, rw, rh) in PROMO_RECTS:
@@ -2090,6 +2151,9 @@ def tap(x, y):
         return
     if _hit(BTN_RESTART, x, y):
         start_game(players_mode, level, player_side if player_side != "alt" else "w")
+        return
+    if _hit(BTN_LOOK, x, y):
+        globals()["look_open"] = not look_open
         return
     if _hit(BTN_UNDO, x, y):
         _undo_pair()
@@ -2531,6 +2595,97 @@ def _icon_bulb(x, y, s, colour="#f3e9da"):
     ctx.arc(x, y - s * 0.10, s * 0.26, math.pi * 0.85, math.pi * 0.15)
     ctx.stroke()
     _rr(x - s * 0.13, y + s * 0.16, s * 0.26, s * 0.20, s * 0.05, fill=colour)
+
+
+def _icon_palette(x, y, s, colour="#f3e9da"):
+    """A palette, for the quick look panel."""
+    ctx.save()
+    ctx.strokeStyle = colour
+    ctx.lineWidth = max(1.6, s * 0.16)
+    ctx.beginPath()
+    ctx.arc(x, y, s * 0.78, 0.5, 6.0)
+    ctx.stroke()
+    for i, a in enumerate((-0.5, 0.5, 1.6, 2.7)):
+        ctx.beginPath()
+        ctx.arc(x + math.cos(a) * s * 0.40, y + math.sin(a) * s * 0.40, s * 0.14, 0, 6.2832)
+        ctx.fillStyle = ("#e8b44a", "#7fd4a0", "#7fb8e8", "#e88a8a")[i]
+        ctx.fill()
+    ctx.restore()
+
+
+def _draw_look_panel(l, t, r, b):
+    """Quick changes, right on the board: a board colour and a piece set."""
+    global LOOK_ROWS
+    LOOK_ROWS = []
+
+    pw = min((r - l) * 0.88, 420.0 * UI)
+    pad = pw * 0.05
+    cols = 6
+    gap = pw * 0.014
+    cw = (pw - pad * 2 - gap * (cols - 1)) / cols
+    lab = max(10.0, cw * 0.30)
+    row_h = cw * 0.80
+    ph = pad + lab * 1.5 + cw + lab * 2.8 + row_h * 2 + gap + lab * 3.0 + pad
+
+    px = (l + r) / 2 - pw / 2
+    py = (t + b) / 2 - ph / 2
+
+    ctx.fillStyle = "rgba(8,6,4,0.55)"
+    ctx.fillRect(l, t, r - l, b - t)
+    _rr(px, py, pw, ph, 10, fill="rgba(24,17,11,0.98)",
+        stroke="rgba(255,235,210,0.28)", lw=1.5)
+
+    y = py + pad
+    _txt("BOARD", px + pad, y + lab * 0.5, lab, "#9d8d78",
+         align="left", weight="800")
+    y += lab * 1.5
+    for i in range(min(cols, len(BOARDS))):
+        x = px + pad + i * (cw + gap)
+        bd = BOARDS[i]
+        _rr(x, y, cw, cw, 3, fill=bd["frame"])
+        h2 = cw * 0.34
+        for dr in range(2):
+            for dc in range(2):
+                ctx.fillStyle = bd["light"] if (dr + dc) % 2 == 0 else bd["dark"]
+                ctx.fillRect(x + cw * 0.13 + dc * h2, y + cw * 0.13 + dr * h2,
+                             h2 + 0.4, h2 + 0.4)
+        if i == theme:
+            ctx.strokeStyle = "#2fa84f"
+            ctx.lineWidth = 2.5
+            ctx.strokeRect(x + 1, y + 1, cw - 2, cw - 2)
+        LOOK_ROWS.append(("board", i, x, y, cw, cw))
+    y += cw + lab * 2.6
+
+    _txt("PIECES", px + pad, y - lab * 1.15, lab, "#9d8d78",
+         align="left", weight="800")
+    for i, st in enumerate(PIECE_SETS[:6]):
+        r2, c2 = divmod(i, 3)
+        x = px + pad + c2 * (cw + gap) * 2
+        yy = y + r2 * (row_h + gap * 0.6)
+        w2 = cw * 2 + gap
+        _rr(x, yy, w2, row_h, 4, fill="rgba(38,27,18,0.95)",
+            stroke="rgba(255,235,210,0.16)")
+        _flat_piece("k", x + row_h * 0.42, yy + row_h / 2, row_h * 0.76, st)
+        _flat_piece("K", x + row_h * 0.95, yy + row_h / 2, row_h * 0.76, st)
+        _txt(st["name"], x + w2 * 0.66, yy + row_h / 2, max(7, row_h * 0.26),
+             "#e8ddcc", align="left", weight="700")
+        if i == piece_style:
+            ctx.strokeStyle = "#2fa84f"
+            ctx.lineWidth = 2
+            ctx.strokeRect(x + 1, yy + 1, w2 - 2, row_h - 2)
+        LOOK_ROWS.append(("piece", i, x, yy, w2, row_h))
+    y += row_h * 2 + gap * 0.6 + lab * 1.6
+
+    bh = max(30.0, lab * 2.4)
+    _rr(px + pad, y, pw - pad * 2, bh, 6,
+        fill="rgba(48,33,21,0.95)", stroke="rgba(255,235,210,0.18)")
+    _txt("ALL SETTINGS", px + pw / 2, y + bh / 2, lab * 0.92,
+         "#efe4d6", weight="700")
+    LOOK_ROWS.append(("all", 0, px + pad, y, pw - pad * 2, bh))
+
+    LOOK_ROWS.append(("close", 0, px, py, pw, lab * 2.2))
+    _txt("\u00d7", px + pw - pad * 0.5, py + lab * 0.9, lab * 1.5,
+         "#c9b79f", align="right")
 
 
 def _icon_undo(x, y, s, colour="#f3e9da"):
