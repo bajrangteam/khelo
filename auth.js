@@ -194,6 +194,89 @@ export async function recordGame(game, won) {
   }
 }
 
+// ---- the username --------------------------------------------------------
+
+// 3-20 characters, letters, numbers and underscore. Nothing else, so a name
+// is always safe to show and always easy to type.
+const USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
+
+/** True when `name` is something we are willing to store as a username. */
+export function validUsername(name) {
+  return USERNAME_RE.test(String(name || "").trim());
+}
+
+/** The name this player picked, remembered locally so every page can show it. */
+export function cachedUsername() {
+  try { return localStorage.getItem("khelo_username") || ""; } catch (e) { return ""; }
+}
+
+function rememberUsername(n) {
+  try {
+    if (n) localStorage.setItem("khelo_username", n);
+    else localStorage.removeItem("khelo_username");
+  } catch (e) {}
+}
+
+/**
+ * Claim a username. Two people can never hold the same one: the name is
+ * reserved under usernames/{lowercase name}, and the database rules refuse a
+ * write there if somebody else already owns it.
+ *
+ * Returns { ok: true, username } or { ok: false, error }.
+ */
+export async function setUsername(raw) {
+  // check the shape first: a bad name should not need a round trip
+  const name = String(raw || "").trim();
+  if (!name) return { ok: false, error: "Type a username." };
+  if (!validUsername(name)) {
+    return { ok: false, error: "Use 3 to 20 letters, numbers or underscore." };
+  }
+
+  try { await load(); } catch (e) { return { ok: false, error: e.message }; }
+  if (!currentUser) return { ok: false, error: "Sign in first." };
+
+  const key = name.toLowerCase();
+  const claimRef = dbMod.ref(db, "usernames/" + key);
+
+  // is it free?
+  try {
+    const snap = await dbMod.get(claimRef);
+    if (snap.exists() && snap.val() !== currentUser.uid) {
+      return { ok: false, error: "That username is already taken." };
+    }
+  } catch (e) {
+    return { ok: false, error: "Could not check that name. Try again." };
+  }
+
+  // take it - the rules are the real guard, in case two people race
+  try {
+    await dbMod.set(claimRef, currentUser.uid);
+  } catch (e) {
+    return { ok: false, error: "That username is already taken." };
+  }
+
+  // let go of the previous one
+  let old = "";
+  try {
+    const p = await loadProfile();
+    old = (p && p.username) ? String(p.username).toLowerCase() : "";
+  } catch (e) {}
+  if (old && old !== key) {
+    try { await dbMod.remove(dbMod.ref(db, "usernames/" + old)); } catch (e) {}
+  }
+
+  try {
+    await dbMod.update(dbMod.ref(db, "users/" + currentUser.uid),
+                       { username: name, name: name });
+  } catch (e) {
+    return { ok: false, error: "Saved the name but not the profile. Try again." };
+  }
+
+  rememberUsername(name);
+  fire();
+  return { ok: true, username: name };
+}
+
 // ---- the little chip in the top bar -------------------------------------
 
 function el(tag, cls, text) {
@@ -228,7 +311,9 @@ export function mountChip(mount, opts) {
         a.appendChild(el("span", "auth-initial",
                          (u.displayName || "P").charAt(0).toUpperCase()));
       }
-      a.appendChild(el("span", "auth-name", (u.displayName || "You").split(" ")[0]));
+      const chosen = cachedUsername();
+      a.appendChild(el("span", "auth-name",
+                       chosen || (u.displayName || "You").split(" ")[0]));
       mount.appendChild(a);
     } else {
       const b = el("button", "auth-chip auth-signin", "Sign in");

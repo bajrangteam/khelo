@@ -594,3 +594,50 @@ body {
   .by-row { grid-template-columns: 1fr auto; }
   .by-bar { display: none; }
 }
+
+/* ---------------- username editor ---------------- */
+.profile-id { min-width: 0; }
+
+.name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.name-edit {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(20, 30, 56, 0.7);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.name-edit:hover { color: var(--ink); border-color: rgba(140, 190, 255, 0.45); }
+
+.name-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.name-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 10px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: rgba(10, 16, 32, 0.85);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.name-input:focus {
+  outline: none;
+  border-color: rgba(126, 227, 255, 0.65);
+  box-shadow: 0 0 0 3px rgba(126, 227, 255, 0.14);
+}
+
+.btn-inline { margin-top: 0; padding: 10px 16px; font-size: 13.5px; }

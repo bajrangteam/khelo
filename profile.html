@@ -27,9 +27,21 @@
   <main class="wrap">
     <section id="who" class="profile-head">
       <div id="avatar" class="profile-avatar">?</div>
-      <div>
-        <h1 id="pname">Not signed in</h1>
+      <div class="profile-id">
+        <div class="name-row">
+          <h1 id="pname">Not signed in</h1>
+          <button id="edit-name" class="name-edit" type="button" hidden>Edit</button>
+        </div>
         <p id="pmail" class="lede">Sign in with Google to keep your record.</p>
+
+        <div id="name-form" class="name-form" hidden>
+          <input id="name-input" class="name-input" type="text" maxlength="20"
+                 placeholder="yourname" autocomplete="off" autocapitalize="off"
+                 spellcheck="false" aria-label="Your username">
+          <button id="name-save" class="btn-primary btn-inline" type="button">Save</button>
+          <button id="name-cancel" class="btn-ghost btn-inline" type="button">Cancel</button>
+        </div>
+        <p id="name-err" class="profile-err" hidden></p>
       </div>
     </section>
 
@@ -69,8 +81,8 @@
   </footer>
 
   <script type="module">
-    import { init, user, onAuth, signIn, signOutUser, loadProfile, mountChip }
-      from "./auth.js";
+    import { init, user, onAuth, signIn, signOutUser, loadProfile, mountChip,
+             setUsername, cachedUsername } from "./auth.js";
 
     mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
 
@@ -92,11 +104,14 @@
         $("pname").textContent = "Not signed in";
         $("pmail").textContent = "Sign in with Google to keep your record.";
         $("avatar").textContent = "?";
+        $("edit-name").hidden = true;
+        $("name-form").hidden = true;
         out.hidden = false;
         inn.hidden = true;
         return;
       }
-      $("pname").textContent = u.displayName || "Player";
+      $("pname").textContent = cachedUsername() || u.displayName || "Player";
+      $("edit-name").hidden = false;
       $("pmail").textContent = u.email || "";
       const av = $("avatar");
       av.innerHTML = "";
@@ -156,6 +171,57 @@
         box.appendChild(row);
       });
     }
+
+    // ---- editing the username ------------------------------------------
+    function openEditor() {
+      $("name-input").value = cachedUsername();
+      $("name-form").hidden = false;
+      $("name-err").hidden = true;
+      $("edit-name").hidden = true;
+      $("name-input").focus();
+      $("name-input").select();
+    }
+
+    function closeEditor() {
+      $("name-form").hidden = true;
+      $("name-err").hidden = true;
+      $("edit-name").hidden = !user();
+    }
+
+    function showErr(msg) {
+      $("name-err").textContent = msg;
+      $("name-err").hidden = !msg;
+    }
+
+    $("edit-name").addEventListener("click", openEditor);
+    $("name-cancel").addEventListener("click", closeEditor);
+
+    $("name-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); $("name-save").click(); }
+      if (e.key === "Escape") { e.preventDefault(); closeEditor(); }
+    });
+
+    $("name-save").addEventListener("click", async () => {
+      const b = $("name-save");
+      b.disabled = true;
+      b.textContent = "Saving…";
+      showErr("");
+      try {
+        const r = await setUsername($("name-input").value);
+        if (!r.ok) {
+          showErr(r.error);            // same name, bad characters, no sign-in
+        } else {
+          $("pname").textContent = r.username;
+          $("name-form").hidden = true;
+          $("edit-name").hidden = false;
+          $("name-err").hidden = true;  // nothing to complain about
+        }
+      } catch (e) {
+        showErr(e.message || "Could not save that name.");
+      }
+      b.disabled = false;
+      b.textContent = "Save";
+    });
 
     $("signin").addEventListener("click", async () => {
       const b = $("signin");

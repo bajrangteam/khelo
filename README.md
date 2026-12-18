@@ -375,6 +375,11 @@ gives you a profile page that keeps your record:
 | `profile.html` | Your games, wins, win rate and streaks, plus a per-game breakdown |
 | `database.rules.json` | In the repo root: the rules for both the rooms and the profiles |
 
+You pick a **username** on your profile page. Two people can never hold the
+same one: the name is reserved under `usernames/{lowercase name}` and the
+database rules refuse the write if somebody else owns it, so the check cannot
+be raced. If a name is taken, Save shows an error and nothing is written.
+
 Signing in is **optional for playing** and **required for online rooms** - an
 account is what keeps your seat yours if the page reloads.
 
