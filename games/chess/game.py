@@ -403,15 +403,17 @@ def apply_move(mv):
     taken = board[to]
     if kind == "p" and to == ep_square and board[to] == ".":
         taken = board[to + (8 if side == "w" else -8)]
+    history.append((list(board), turn, dict(castle), ep_square, halfmove, fullmove,
+                    list(move_log), list(captured_by_white), list(captured_by_black),
+                    last_move, result, result_text))
+
+    # recorded AFTER the snapshot, or undo would restore the list with the
+    # capture still in it
     if taken != ".":
         if side == "w":
             captured_by_white.append(taken.lower())
         else:
             captured_by_black.append(taken.upper())
-
-    history.append((list(board), turn, dict(castle), ep_square, halfmove, fullmove,
-                    list(move_log), list(captured_by_white), list(captured_by_black),
-                    last_move, result, result_text))
 
     nb, nep, ncast = make(board, mv, ep_square, castle)
     board = nb
@@ -1755,6 +1757,8 @@ def _draw_trays(x0, y0, size, cell):
 
 
 def draw_play():
+    if ctx is None:
+        return
     _side_buttons()
     th = _theme()
     img = None if view_2d else _board_image()
@@ -1891,17 +1895,22 @@ def _draw_captures():
 def _draw_promotion():
     global PROMO_RECTS
     PROMO_RECTS = []
-    w = CELL * 1.05
+    l, t, r, b = _board_bounds()
+    cell = (r - l) / 8.0
+    w = cell * 1.05
     total = w * 4
-    x0 = BX + (BOARD - total) / 2
-    y0 = BY + (BOARD - w) / 2
+    x0 = l + ((r - l) - total) / 2
+    y0 = t + ((b - t) - w) / 2
     _rr(x0 - 10, y0 - 10, total + 20, w + 20, 12, fill="rgba(12,9,6,0.94)",
         stroke="rgba(255,235,210,0.4)", lw=1.5)
     for i, kind in enumerate("qrbn"):
         x = x0 + i * w
         PROMO_RECTS.append((kind, x, y0, w, w))
         _rr(x + 3, y0 + 3, w - 6, w - 6, 8, fill="rgba(255,255,255,0.06)")
-        _draw_piece(kind.upper() if turn == "b" else kind.lower(), x + w / 2, y0 + w / 2, w * 0.92)
+        # upper case is White. This was the other way round, so a White pawn
+        # promoting was offered four black pieces.
+        _draw_piece(kind.upper() if turn == "w" else kind.lower(),
+                    x + w / 2, y0 + w / 2, w * 0.92)
 
 
 # ---------------------------------------------------------------------------
@@ -1939,6 +1948,8 @@ def _slot(x, y, w, h, label, locked, selected_slot, sub=""):
 
 
 def draw_menu():
+    if ctx is None:
+        return
     global MENU_SLOTS, BTN_PLAY, BTN_SETTINGS, BTN_TWO, BTN_ROOM, BTN_EXIT
     _backdrop()
     MENU_SLOTS = []
@@ -2042,6 +2053,8 @@ def draw_menu():
 # the settings screen
 # ---------------------------------------------------------------------------
 def draw_settings():
+    if ctx is None:
+        return
     global SET_ROWS, BTN_BACK
     _backdrop()
     SET_ROWS = []
@@ -2186,7 +2199,7 @@ def draw_settings():
 # ---------------------------------------------------------------------------
 def start_game(vs="ai", lvl=1, side=None):
     global mode, players_mode, level, player_side
-    global clock_on
+    global clock_on, ai_thinking
     players_mode = vs
     level = max(1, min(10, int(lvl)))
     if side is None:
@@ -2788,6 +2801,7 @@ def new_game():
 
 
 def boot():
+    global mode
     _load_prefs()
     _load_stats()
     _apply_look()
