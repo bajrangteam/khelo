@@ -706,18 +706,19 @@ def depth_for(lvl):
 # ---------------------------------------------------------------------------
 # Board designs, the way a chess site offers a shelf of them.
 BOARDS = [
-    {"name": "Classic",  "light": "#ebecd0", "dark": "#4a6b4a", "frame": "#4a3524"},
-    {"name": "Walnut",   "light": "#e8d3ae", "dark": "#8a5a34", "frame": "#5d3f22"},
-    {"name": "Green",    "light": "#e6e2cf", "dark": "#4e7a4e", "frame": "#35562f"},
-    {"name": "Blue",     "light": "#dee3e6", "dark": "#8ca2ad", "frame": "#4a5c66"},
-    {"name": "Marble",   "light": "#eef0f2", "dark": "#8b949e", "frame": "#5c646c"},
-    {"name": "Night",    "light": "#4a4f57", "dark": "#2b2f35", "frame": "#1a1d21"},
-    {"name": "Ice",      "light": "#eaf4ff", "dark": "#7fa8c9", "frame": "#4f7590"},
-    {"name": "Coffee",   "light": "#e8ddc8", "dark": "#7a5c3e", "frame": "#4a3626"},
-    {"name": "Coral",    "light": "#f6e7e0", "dark": "#c98b7a", "frame": "#7a4a3e"},
-    {"name": "Olive",    "light": "#e9e6c9", "dark": "#8a8a4a", "frame": "#5a5a2a"},
-    {"name": "Lilac",    "light": "#e8e4f0", "dark": "#8a7aa8", "frame": "#554a6a"},
-    {"name": "Sand",     "light": "#f2e8d5", "dark": "#b8a179", "frame": "#6b5a3e"},
+    # name, the two square colours, the frame, and the material it is made of
+    {"name": "Classic",  "light": "#ebecd0", "dark": "#4a6b4a", "frame": "#4a3524", "mat": "wood"},
+    {"name": "Walnut",   "light": "#e8d3ae", "dark": "#8a5a34", "frame": "#5d3f22", "mat": "wood"},
+    {"name": "Green",    "light": "#e6e2cf", "dark": "#4e7a4e", "frame": "#35562f", "mat": "felt"},
+    {"name": "Blue",     "light": "#dee3e6", "dark": "#8ca2ad", "frame": "#4a5c66", "mat": "marble"},
+    {"name": "Marble",   "light": "#eef0f2", "dark": "#8b949e", "frame": "#5c646c", "mat": "marble"},
+    {"name": "Night",    "light": "#4a4f57", "dark": "#2b2f35", "frame": "#1a1d21", "mat": "slate"},
+    {"name": "Ice",      "light": "#eaf4ff", "dark": "#7fa8c9", "frame": "#4f7590", "mat": "glass"},
+    {"name": "Coffee",   "light": "#e8ddc8", "dark": "#7a5c3e", "frame": "#4a3626", "mat": "wood"},
+    {"name": "Coral",    "light": "#f6e7e0", "dark": "#c98b7a", "frame": "#7a4a3e", "mat": "leather"},
+    {"name": "Olive",    "light": "#e9e6c9", "dark": "#8a8a4a", "frame": "#5a5a2a", "mat": "wood"},
+    {"name": "Lilac",    "light": "#e8e4f0", "dark": "#8a7aa8", "frame": "#554a6a", "mat": "marble"},
+    {"name": "Sand",     "light": "#f2e8d5", "dark": "#b8a179", "frame": "#6b5a3e", "mat": "wood"},
 ]
 
 # Piece sets. The 3D ones are material recipes for the real models; the 2D
@@ -945,7 +946,7 @@ def _apply_look():
     try:
         b = BOARDS[max(0, min(len(BOARDS) - 1, theme))]
         b3.setLook(_hex(b["light"]), _hex(b["dark"]), _hex(b["frame"]),
-                   piece_style, coords_on)
+                   piece_style, coords_on, b.get("mat", "wood"))
     except Exception:
         pass
 

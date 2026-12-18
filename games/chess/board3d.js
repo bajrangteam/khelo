@@ -19,7 +19,9 @@ let pieceMeshes = {};           // "w:p" -> THREE.Object3D prototype
 let boardGroup = null, piecesGroup = null;
 let envMap = null;
 let matLight = null, matDark = null, matFrame = null;
-let look = { light: 0xebecd0, dark: 0x2f332e, frame: 0x4a3524, pieces: 0 };
+let surfaceMesh = null;
+let look = { light: 0xebecd0, dark: 0x2f332e, frame: 0x4a3524,
+             mat: "wood", pieces: 0 };
 let lastKey = "", lastCanvas = null;
 let W = 900, H = 560, DPR = 1;
 
@@ -194,6 +196,256 @@ function lathe(points) {
   return g;
 }
 
+
+// ---------------------------------------------------------------------------
+// Board textures
+//
+// Every board used to be a flat colour. These are drawn, not downloaded: a
+// small value-noise function plus the two classic recipes - rings for wood,
+// a noise-bent sine for marble - and a handful of others for felt, slate,
+// glass, leather and brushed metal.
+//
+// The noise and the ring/vein recipes follow the standard approach: wood is
+// the distance from a centre point, wobbled by noise, keeping the fractional
+// part so it starts over every ring; marble is sin(x + y) with noise added to
+// bend the stripes into veins. Low octaves give smooth marble, more octaves
+// give the fine grain of wood.
+// ---------------------------------------------------------------------------
+
+function seeded(seed) {
+  let v = seed % 2147483647;
+  if (v <= 0) v += 2147483646;
+  return () => (v = (v * 16807) % 2147483647) / 2147483647;
+}
+
+/** Smooth value noise on a grid, the cheap cousin of Perlin. */
+function makeNoise(seed) {
+  const rand = seeded(seed);
+  const size = 256;
+  const grid = new Float32Array(size * size);
+  for (let i = 0; i < grid.length; i++) grid[i] = rand();
+  const at = (x, y) => grid[((y & 255) << 8) + (x & 255)];
+  const fade = (t) => t * t * (3 - 2 * t);
+  return function noise(x, y) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = fade(x - xi), yf = fade(y - yi);
+    const a = at(xi, yi), b = at(xi + 1, yi);
+    const c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return (a + (b - a) * xf) * (1 - yf) + (c + (d - c) * xf) * yf;
+  };
+}
+
+/** Several octaves of noise, for the finer grain. */
+function fbm(noise, x, y, octaves, gain) {
+  let sum = 0, amp = 1, norm = 0, fx = x, fy = y;
+  for (let i = 0; i < octaves; i++) {
+    sum += noise(fx, fy) * amp;
+    norm += amp;
+    amp *= gain;
+    fx *= 2; fy *= 2;
+  }
+  return sum / norm;
+}
+
+function hexToRgb(hex) {
+  return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+}
+
+/**
+ * Paint the material over the whole board, so the grain runs across the
+ * squares the way it does on a real veneer board rather than restarting 64
+ * times.
+ */
+function paintMaterial(ctx, kind, size, seed, dark) {
+  const noise = makeNoise(seed);
+  const rand = seeded(seed + 7);
+
+  if (kind === "wood") {
+    // rings around a point outside the board, wobbled by noise
+    const cx = size * (0.15 + rand() * 0.7);
+    const cy = -size * 0.35;
+    // two pixels at a time: a million fillRects took over a second, and the
+    // grain is soft enough that nobody can tell
+    for (let y = 0; y < size; y += 2) {
+      for (let x = 0; x < size; x += 2) {
+        const dx = (x - cx) * 0.22;
+        const dy = y - cy;
+        let rings = Math.sqrt(dx * dx + dy * dy) * 0.055;
+        rings += fbm(noise, x * 0.004, y * 0.012, 4, 0.5) * 2.6;
+        const t = Math.pow(rings - Math.floor(rings), 3);
+        const a = t * (dark ? 0.62 : 0.46);
+        ctx.fillStyle = dark
+          ? "rgba(0,0,0," + a.toFixed(3) + ")"
+          : "rgba(80,45,20," + a.toFixed(3) + ")";
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+    // a few long pores, stretched along the grain
+    for (let i = 0; i < 90; i++) {
+      const x = rand() * size, y = rand() * size;
+      const len = 12 + rand() * 70;
+      ctx.strokeStyle = "rgba(40,22,10," + (0.10 + rand() * 0.14).toFixed(3) + ")";
+      ctx.lineWidth = 1.0 + rand() * 2.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.bezierCurveTo(x + len * 0.3, y + (rand() - 0.5) * 5,
+                        x + len * 0.7, y + (rand() - 0.5) * 5, x + len, y);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  if (kind === "marble") {
+    // veins: a sine bent by noise, then only where it crosses zero
+    for (let y = 0; y < size; y += 2) {
+      for (let x = 0; x < size; x += 2) {
+        const n = fbm(noise, x * 0.004, y * 0.004, 3, 0.5);
+        const wave = Math.sin((x + y * 0.5) * 0.014 + n * 11);
+        const t = Math.pow(1 - Math.abs(wave), 7);
+        if (t > 0.02) {
+          const a = t * (dark ? 0.75 : 0.55);
+          ctx.fillStyle = dark
+            ? "rgba(255,255,255," + a.toFixed(3) + ")"
+            : "rgba(90,96,110," + a.toFixed(3) + ")";
+          ctx.fillRect(x, y, 2, 2);
+        }
+      }
+    }
+    return;
+  }
+
+  if (kind === "felt" || kind === "cloth") {
+    // a fine, even weave with a little fuzz
+    for (let i = 0; i < size * size * 0.22; i++) {
+      const x = rand() * size, y = rand() * size;
+      const a = 0.05 + rand() * 0.10;
+      ctx.fillStyle = rand() < 0.5
+        ? "rgba(0,0,0," + a.toFixed(3) + ")"
+        : "rgba(255,255,255," + (a * 0.7).toFixed(3) + ")";
+      ctx.fillRect(x, y, 1.4, 1.4);
+    }
+    return;
+  }
+
+  if (kind === "slate" || kind === "stone") {
+    // mottled patches, then a scatter of grit
+    for (let i = 0; i < 260; i++) {
+      const x = rand() * size, y = rand() * size;
+      const r = 8 + rand() * 44;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const a = 0.06 + rand() * 0.12;
+      g.addColorStop(0, (rand() < 0.5 ? "rgba(255,255,255," : "rgba(0,0,0,") + a.toFixed(3) + ")");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 6.2832);
+      ctx.fill();
+    }
+    for (let i = 0; i < size * size * 0.10; i++) {
+      ctx.fillStyle = "rgba(255,255,255," + (0.02 + rand() * 0.05).toFixed(3) + ")";
+      ctx.fillRect(rand() * size, rand() * size, 1, 1);
+    }
+    return;
+  }
+
+  if (kind === "leather") {
+    // pebbles: lots of small soft cells
+    for (let i = 0; i < 900; i++) {
+      const x = rand() * size, y = rand() * size;
+      const r = 3 + rand() * 9;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      const a = 0.08 + rand() * 0.14;
+      g.addColorStop(0, "rgba(0,0,0," + a.toFixed(3) + ")");
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, 6.2832);
+      ctx.fill();
+    }
+    return;
+  }
+
+  if (kind === "glass") {
+    // a soft diagonal sheen and a few long streaks
+    const g = ctx.createLinearGradient(0, 0, size, size);
+    g.addColorStop(0, "rgba(255,255,255,0.14)");
+    g.addColorStop(0.45, "rgba(255,255,255,0.02)");
+    g.addColorStop(0.55, "rgba(255,255,255,0.10)");
+    g.addColorStop(1, "rgba(255,255,255,0.03)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 40; i++) {
+      ctx.strokeStyle = "rgba(255,255,255," + (0.02 + rand() * 0.05).toFixed(3) + ")";
+      ctx.lineWidth = 1 + rand() * 3;
+      ctx.beginPath();
+      const y = rand() * size;
+      ctx.moveTo(0, y);
+      ctx.lineTo(size, y + (rand() - 0.5) * 60);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  if (kind === "metal") {
+    // fine brushed lines, all in one direction
+    for (let i = 0; i < size * 2.2; i++) {
+      const y = rand() * size;
+      ctx.strokeStyle = rand() < 0.5
+        ? "rgba(255,255,255," + (0.02 + rand() * 0.06).toFixed(3) + ")"
+        : "rgba(0,0,0," + (0.02 + rand() * 0.05).toFixed(3) + ")";
+      ctx.lineWidth = 0.6 + rand() * 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(size, y + (rand() - 0.5) * 2);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  // paper: a faint fibre scatter
+  for (let i = 0; i < size * size * 0.12; i++) {
+    ctx.fillStyle = "rgba(0,0,0," + (0.015 + rand() * 0.04).toFixed(3) + ")";
+    ctx.fillRect(rand() * size, rand() * size, 1.6, 1.6);
+  }
+}
+
+const TEX_CACHE = new Map();
+
+/** One textured picture of the whole board: squares, then the material. */
+function boardTexture(kind, lightHex, darkHex, seed) {
+  const key = kind + "|" + lightHex + "|" + darkHex + "|" + seed;
+  if (TEX_CACHE.has(key)) return TEX_CACHE.get(key);
+
+  const size = 1024;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d");
+  const cell = size / 8;
+
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const light = (r + f) % 2 === 0;
+      const rgb = hexToRgb(light ? lightHex : darkHex);
+      g.fillStyle = "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")";
+      g.fillRect(f * cell, r * cell, cell + 0.6, cell + 0.6);
+    }
+  }
+
+  // the material runs across the whole board, not once per square
+  g.save();
+  g.beginPath();
+  g.rect(0, 0, size, size);
+  g.clip();
+  paintMaterial(g, kind, size, seed, false);
+  g.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  TEX_CACHE.set(key, tex);
+  return tex;
+}
+
 // ---- the board itself -----------------------------------------------------
 
 function woodTexture(base, dark, size) {
@@ -236,33 +488,30 @@ function makeBoard() {
     clearcoat: 0.18, clearcoatRoughness: 0.40, envMapIntensity: 0.35,
   });
   matFrame = frameMat;
+  frameMat.map = boardTexture("wood", look.frame, look.frame, 23);
   const slab = new THREE.Mesh(slabGeo, frameMat);
   slab.position.y = -SLAB / 2 - 0.001;
   slab.receiveShadow = true;
   slab.castShadow = true;
   g.add(slab);
 
-  // the playing surface: 64 squares, cream and near-black like a real set
-  const light = new THREE.MeshPhysicalMaterial({
-    color: 0xebecd0, roughness: 0.72, metalness: 0.0,
-    clearcoat: 0.06, clearcoatRoughness: 0.60, envMapIntensity: 0.16,
+  // The playing surface is one plane carrying one picture of the whole board,
+  // so the grain runs across it the way it does on a veneered board instead of
+  // restarting on all 64 squares.
+  const surf = new THREE.MeshPhysicalMaterial({
+    map: boardTexture("wood", look.light, look.dark, 11),
+    roughness: 0.62, metalness: 0.0,
+    clearcoat: 0.22, clearcoatRoughness: 0.45, envMapIntensity: 0.22,
   });
-  const dark = new THREE.MeshPhysicalMaterial({
-    color: 0x2f332e, roughness: 0.70, metalness: 0.0,
-    clearcoat: 0.08, clearcoatRoughness: 0.55, envMapIntensity: 0.18,
-  });
-  matLight = light;
-  matDark = dark;
-  const sqGeo = new THREE.PlaneGeometry(SQ, SQ);
-  for (let r = 0; r < 8; r++) {
-    for (let f = 0; f < 8; f++) {
-      const m = new THREE.Mesh(sqGeo, (r + f) % 2 === 0 ? light : dark);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set((f - 3.5) * SQ, 0, (r - 3.5) * SQ);
-      m.receiveShadow = true;
-      g.add(m);
-    }
-  }
+  matLight = surf;
+  matDark = null;
+  const surfMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(half * 2, half * 2), surf);
+  surfMesh.rotation.x = -Math.PI / 2;
+  surfMesh.position.y = 0;
+  surfMesh.receiveShadow = true;
+  g.add(surfMesh);
+  surfaceMesh = surfMesh;
 
   // the letters and numbers, printed on the frame
   const lbl = document.createElement("canvas");
@@ -610,14 +859,23 @@ let coordsOn = true;
 // Numbers, not an object: Pyodide hands a Python dict over as a Map, and
 // `cols.light` would then be undefined, which is exactly how the colours
 // silently failed to change.
-export function setLook(light, dark, frame, set, coords) {
+export function setLook(light, dark, frame, set, coords, mat) {
   if (typeof light === "number") {
+    const matChanged = (mat && mat !== look.mat) ||
+                       light !== look.light || dark !== look.dark;
     look.light = light;
     look.dark = dark;
     look.frame = frame;
-    if (matLight) matLight.color.setHex(light);
-    if (matDark) matDark.color.setHex(dark);
-    if (matFrame) matFrame.color.setHex(frame);
+    if (mat) look.mat = String(mat);
+    if (matChanged && matLight) {
+      matLight.map = boardTexture(look.mat, light, dark, 11);
+      matLight.needsUpdate = true;
+    }
+    if (matFrame) {
+      matFrame.color.setHex(0xffffff);
+      matFrame.map = boardTexture(look.mat, frame, frame, 23);
+      matFrame.needsUpdate = true;
+    }
   }
   if (typeof set === "number" && set >= 0 && set < PIECE_SETS.length) pieceSet = set;
   if (typeof coords === "boolean") {
