@@ -131,10 +131,14 @@ export async function enter(code, name) {
     room = wanted;
     isHost = false;
     hostId = String((snap.val() || {}).host || "");
-    // chess is a game for two: turn the third arrival away instead of
-    // quietly starting a three-way room nobody can play in
+    // Chess is a game for two: turn the third arrival away instead of
+    // quietly starting a three-way room nobody can play in.
+    // Counting through val() rather than numChildren(), which this SDK's
+    // snapshot does not always carry.
     const seats = await api.get(api.ref(db, `rooms/${wanted}/players`));
-    if (seats.exists() && seats.numChildren() >= 2 && !seats.child(uid).exists()) {
+    const seated = (seats.exists() && seats.val()) || {};
+    const ids = Object.keys(seated);
+    if (ids.length >= 2 && ids.indexOf(uid) < 0) {
       throw new Error("That room is already full.");
     }
   } else {
