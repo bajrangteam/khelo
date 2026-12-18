@@ -654,8 +654,8 @@ def depth_for(lvl):
 # layout - everything is measured from these, so the board fits any screen
 # ---------------------------------------------------------------------------
 THEMES = [
-    {"name": "Classic", "light": "#e8d3ae", "dark": "#9a6b3f", "edge": "#6b4526",
-     "board": "#7a5230", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
+    {"name": "Classic", "light": "#f0e4ca", "dark": "#8a5f37", "edge": "#5d3f22",
+     "board": "#6d4a29", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
     {"name": "Walnut",  "light": "#dcc09a", "dark": "#8a5a34", "edge": "#5d3a1f",
      "board": "#6d4726", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
     {"name": "Green",   "light": "#e6e2cf", "dark": "#4e7a4e", "edge": "#35562f",
@@ -908,6 +908,12 @@ def _shadow(cx, cy, r, ry):
     ctx.restore()
 
 
+# How big the piece picture is drawn, and where the piece's foot sits inside
+# it. Both come from the camera in pieces3d.js.
+PIECE_IMG = 1.36
+PIECE_BASE = 0.888
+
+
 def _piece_image(p):
     """The rendered 3D piece for this character, or None."""
     if not JS:
@@ -928,15 +934,18 @@ def _draw_piece(p, cx, cy, s):
     """
     img = _piece_image(p)
     if img is not None:
-        # a soft shadow under it, so it does not float
-        _shadow(cx, cy + s * 0.40, s * 0.34, s * 0.085)
+        # Every piece is rendered at the same world scale, so they are all
+        # drawn at the same picture size and lined up by their BASE. That is
+        # what makes a pawn half the height of a king, as it should be.
+        sz = s * PIECE_IMG
+        top = cy + s * 0.46 - PIECE_BASE * sz
+        _shadow(cx, cy + s * 0.44, s * 0.36, s * 0.09)
         try:
-            # a soft dark edge, so a pale piece still separates from a pale square
             ctx.save()
-            ctx.shadowColor = "rgba(20,12,4,0.55)"
-            ctx.shadowBlur = s * 0.075
-            ctx.shadowOffsetY = s * 0.012
-            ctx.drawImage(img, cx - s * 0.52, cy - s * 0.545, s * 1.04, s * 1.04)
+            ctx.shadowColor = "rgba(24,14,5,0.50)"
+            ctx.shadowBlur = s * 0.055
+            ctx.shadowOffsetY = s * 0.010
+            ctx.drawImage(img, cx - sz * 0.5, top, sz, sz)
             ctx.restore()
             return
         except Exception:
@@ -1146,115 +1155,6 @@ def _king(shape, u, line):
         ctx.quadraticCurveTo(u * 0.18, u * 0.28, u * 0.32, u * 0.46),
     ))
     _base(shape, u, 0.38)
-
-
-# ---------------------------------------------------------------------------
-# layout - everything is measured from these, so the board fits any screen
-# ---------------------------------------------------------------------------
-THEMES = [
-    {"name": "Classic", "light": "#e8d3ae", "dark": "#9a6b3f", "edge": "#6b4526",
-     "board": "#7a5230", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
-    {"name": "Walnut",  "light": "#dcc09a", "dark": "#8a5a34", "edge": "#5d3a1f",
-     "board": "#6d4726", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
-    {"name": "Green",   "light": "#e6e2cf", "dark": "#4e7a4e", "edge": "#35562f",
-     "board": "#3d6139", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
-    {"name": "Marble",  "light": "#eef0f2", "dark": "#8b949e", "edge": "#5c646c",
-     "board": "#6f777f", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
-    {"name": "Ice",     "light": "#eaf4ff", "dark": "#7fa8c9", "edge": "#4f7590",
-     "board": "#5d84a0", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
-    {"name": "Night",   "light": "#4a4f57", "dark": "#2b2f35", "edge": "#1a1d21",
-     "board": "#23262b", "hi": "#35d07f", "sel": "#35d07f", "last": "#3fa9e0"},
-]
-
-CELL = 60.0
-BX, BY = 40.0, 40.0
-
-canvas = None
-ctx = None
-_board_cache = None
-_board_key = None
-
-BTN_UNDO = (0, 0, 0, 0)
-BTN_HINT = (0, 0, 0, 0)
-BTN_MENU = (0, 0, 0, 0)
-BTN_RESTART = (0, 0, 0, 0)
-BTN_BACK = (0, 0, 0, 0)
-MENU_SLOTS = []          # (x, y, w, h, level)
-BTN_PLAY = (0, 0, 0, 0)
-BTN_SETTINGS = (0, 0, 0, 0)
-BTN_TWO = (0, 0, 0, 0)
-BTN_ROOM = (0, 0, 0, 0)
-SET_ROWS = []            # (key, x, y, w, h, value)
-PROMO_RECTS = []         # (piece, x, y, w, h)
-
-
-def set_dpr(d):
-    global dpr
-    dpr = float(d)
-
-
-def set_theme(i):
-    global theme
-    theme = max(0, min(len(THEMES) - 1, int(i)))
-
-
-def set_view(v):
-    global view
-    view = "vert" if v == "vert" else "horiz"
-
-
-def set_sounds(b):
-    global sounds_on
-    sounds_on = bool(b)
-
-
-def set_helper(b):
-    global helper_on
-    helper_on = bool(b)
-
-
-def set_side(s):
-    global player_side
-    player_side = s if s in ("w", "b", "alt") else "w"
-
-
-# ---------------------------------------------------------------------------
-# small drawing helpers
-# ---------------------------------------------------------------------------
-
-def _rr(x, y, w, h, r, fill=None, stroke=None, lw=1.0):
-    ctx.beginPath()
-    r = min(r, w / 2, h / 2)
-    ctx.moveTo(x + r, y)
-    ctx.arcTo(x + w, y, x + w, y + h, r)
-    ctx.arcTo(x + w, y + h, x, y + h, r)
-    ctx.arcTo(x, y + h, x, y, r)
-    ctx.arcTo(x, y, x + w, y, r)
-    ctx.closePath()
-    if fill:
-        ctx.fillStyle = fill
-        ctx.fill()
-    if stroke:
-        ctx.strokeStyle = stroke
-        ctx.lineWidth = lw
-        ctx.stroke()
-
-
-def _txt(s, x, y, size, colour, align="center", weight="600", font=FONT, baseline=None):
-    ctx.font = "%s %dpx %s" % (weight, max(7, int(size)), font)
-    ctx.fillStyle = colour
-    ctx.textAlign = align
-    ctx.textBaseline = baseline or "middle"
-    ctx.fillText(s, x, y)
-
-
-def _theme():
-    return THEMES[max(0, min(len(THEMES) - 1, theme))]
-
-
-def _hit(rect, x, y):
-    rx, ry, rw, rh = rect
-    return rx <= x <= rx + rw and ry <= y <= ry + rh
 
 
 # ---------------------------------------------------------------------------
