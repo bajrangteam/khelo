@@ -145,7 +145,7 @@ export async function enter(code, name) {
     hostId = uid;
     await sweepOldRooms();
     await api.set(api.ref(db, `rooms/${room}/meta`), {
-      host: uid, state: "lobby", at: Date.now()
+      host: uid, game: "ludo", state: "lobby", at: Date.now()
     });
   }
 

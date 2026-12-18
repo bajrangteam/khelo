@@ -8,7 +8,7 @@
 //   presence/{uid}                 heartbeat, so friends can see who is on
 // ---------------------------------------------------------------------------
 
-import { getDb, findPlayer, ensurePlayerId } from "./auth.js?v=26";
+import { getDb, findPlayer, ensurePlayerId } from "./auth.js?v=27";
 
 const PRESENCE_MS = 45000;      // how often we say "still here"
 const ONLINE_WINDOW = 90000;    // a beat older than this is treated as gone
@@ -107,7 +107,8 @@ export async function listInvites() {
     const v = snap.val() || {};
     return Object.keys(v).map((id) => ({
       uid: id, username: (v[id] && v[id].username) || "Player",
-      room: (v[id] && v[id].room) || "", at: (v[id] && v[id].at) || 0
+      room: (v[id] && v[id].room) || "", at: (v[id] && v[id].at) || 0,
+      game: (v[id] && v[id].game) || ""
     })).filter((x) => x.room).sort((a, b) => b.at - a.at);
   } catch (e) { return []; }
 }
@@ -204,6 +205,26 @@ export async function inviteToRoom(friendUid, room, myName, game) {
     return { ok: true };
   } catch (e) {
     return { ok: false, error: "Could not send the invite." };
+  }
+}
+
+/**
+ * Which game a room belongs to.
+ *
+ * Older invites, and any invite sent by a page that had not been reloaded,
+ * carry no game at all. Rather than guess (the guess used to be Ludo, which is
+ * how a chess invite opened Ludo), ask the room itself.
+ */
+export async function gameOfRoom(room) {
+  if (!room) return "";
+  const c = await ready();
+  if (!c) return "";
+  try {
+    const snap = await c.api.get(
+      c.api.ref(c.db, "rooms/" + String(room).toUpperCase() + "/meta/game"));
+    return snap.exists() ? String(snap.val()) : "";
+  } catch (e) {
+    return "";
   }
 }
 

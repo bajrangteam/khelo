@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="shortcut icon" href="favicon-48.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
   <div class="glow" aria-hidden="true"></div>
@@ -97,10 +97,11 @@
 
   <script type="module">
     import { init, user, onAuth, signIn, mountChip, cachedUsername, findPlayer,
-             ensurePlayerId } from "./auth.js?v=26";
+             ensurePlayerId } from "./auth.js?v=27";
     import { listFriends, listRequests, listInvites, listSent, sendRequest,
              acceptRequest, rejectRequest, removeFriend, inviteToRoom, dismissInvite,
-             setPresence, watch } from "./friends.js?v=26";
+             gameOfRoom,
+             setPresence, watch } from "./friends.js?v=27";
 
 
     mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
@@ -223,12 +224,27 @@
 
     function wire(sent, friends) {
       $("mail-list").querySelectorAll("[data-join]").forEach((b) => {
-        b.addEventListener("click", () => {
+        b.addEventListener("click", async () => {
           const code = b.dataset.join;
-          // the invite says which game it is for; without this a chess
-          // invite dropped the guest into Ludo
-          let g = String(b.dataset.game || "ludo").toLowerCase();
-          if (["ludo", "chess", "battle"].indexOf(g) < 0) g = "ludo";
+          const go = (g) => {
+            g = String(g || "").toLowerCase();
+            if (["ludo", "chess", "battle"].indexOf(g) < 0) g = "";
+            return g;
+          };
+          // the invite names the game; if it does not, ask the room itself
+          // rather than guessing - guessing is what sent chess guests to Ludo
+          let g = go(b.dataset.game);
+          if (!g) {
+            b.disabled = true;
+            b.textContent = "Opening…";
+            g = go(await gameOfRoom(code));
+          }
+          if (!g) {
+            b.disabled = false;
+            b.textContent = "Join";
+            alert("That room has closed. Ask your friend for a new invite.");
+            return;
+          }
           try { localStorage.setItem("khelo_room", code); } catch (e) {}
           location.href = "games/" + g + "/?room=" + encodeURIComponent(code);
         });

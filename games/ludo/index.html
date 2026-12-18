@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="The classic board game - 2, 3 or 4 players, or 2 against 2. Twelve house rules, six presets, colour-blind friendly marks and online rooms with a code.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Ludo", "url": "https://bajrangteam.github.io/khelo/games/ludo/", "description": "The classic board game - 2, 3 or 4 players, or 2 against 2. Twelve house rules, six presets, colour-blind friendly marks and online rooms with a code.", "genre": "Ludo", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=27">
   <script type="importmap">
   {
     "imports": {
@@ -1144,7 +1144,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=26";
+      from "../../auth.js?v=27";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 
@@ -1159,7 +1159,7 @@
 
     // friends.js keeps a heartbeat so friends can see who is around, and the
     // room they are sitting in
-    import("../../friends.js?v=26").then((F) => {
+    import("../../friends.js?v=27").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";

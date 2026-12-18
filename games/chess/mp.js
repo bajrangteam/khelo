@@ -151,7 +151,7 @@ export async function enter(code, name) {
     hostId = uid;
     await sweepOldRooms();
     await api.set(api.ref(db, `rooms/${room}/meta`), {
-      host: uid, state: "lobby", at: Date.now()
+      host: uid, state: "lobby", game: "chess", at: Date.now()
     });
   }
 
@@ -234,6 +234,17 @@ export function watchActions(cb) {
       api.remove(child.ref);
     });
   });
+}
+
+/** Which game a room belongs to, read from the room itself. */
+export async function gameOfRoom(code) {
+  try {
+    await load();
+    const snap = await api.get(api.ref(db, `rooms/${String(code).toUpperCase()}/meta/game`));
+    return snap.exists() ? String(snap.val()) : "";
+  } catch (e) {
+    return "";
+  }
 }
 
 export function publishMeta(m) {

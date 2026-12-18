@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
-  <link rel="stylesheet" href="style.css?v=26">
+  <link rel="stylesheet" href="style.css?v=27">
 </head>
 <body>
   <main class="stage">
@@ -74,6 +74,10 @@
             <div class="mp-sep"></div>
             <p id="mp-roominfo" class="mp-status">Connecting…</p>
             <div id="mp-list" class="mp-list"></div>
+            <div id="mp-invites-box" class="is-hidden">
+              <p class="mp-label">Invites waiting for you</p>
+              <div id="mp-invites" class="mp-list"></div>
+            </div>
             <p class="mp-label">Invite a friend</p>
             <div id="mp-friends" class="mp-friends"></div>
             <button id="mp-start" class="mp-btn mp-primary is-hidden" type="button">Start the game</button>
@@ -99,7 +103,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=26";
+      from "../../auth.js?v=27";
 
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
@@ -112,7 +116,7 @@
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
 
-    import("../../friends.js?v=26").then((F) => {
+    import("../../friends.js?v=27").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
@@ -205,7 +209,7 @@
         // shadows. Python draws the overlays on top of it.
         try {
           ltext.textContent = "Setting the board…";
-          var B3 = await import("./board3d.js?v=26");
+          var B3 = await import("./board3d.js?v=27");
           var c3 = document.createElement("canvas");
           var r = canvas.getBoundingClientRect();
           await B3.init(c3, Math.round(r.width), Math.round(r.height),
@@ -222,7 +226,7 @@
         fill.style.width = "55%";
         ltext.textContent = "Reading the board…";
         // versioned, or a browser that cached yesterday's board keeps drawing it
-        var source = await (await fetch("game.py?v=26")).text();
+        var source = await (await fetch("game.py?v=27")).text();
         await pyodide.runPythonAsync(source);
         fill.style.width = "85%";
 
@@ -392,6 +396,13 @@
         if (startBtn) startBtn.classList.toggle("is-hidden", !mpHost);
         if (waitNote) waitNote.classList.toggle("is-hidden", mpHost);
         paintFriends(room);
+        paintInvites();
+        // keep it fresh while the room is open, and stop when it closes
+        if (inviteTimer) clearInterval(inviteTimer);
+        inviteTimer = setInterval(function () {
+          if (!mpLive) { clearInterval(inviteTimer); inviteTimer = null; return; }
+          paintInvites();
+        }, 6000);
 
         M.watchPlayers(function (list) {
           list = (list || []).filter(function (p) { return p && p.id !== M.me(); });
@@ -434,6 +445,52 @@
       } catch (e) {
         say(e && e.message ? e.message : "Could not open the room.");
       }
+    }
+
+    async function friendsLoad() {
+      if (window.kheloFriends) return window.kheloFriends;
+      try {
+        window.kheloFriends = await import("../../friends.js?v=27");
+        return window.kheloFriends;
+      } catch (e) { return null; }
+    }
+
+    let inviteTimer = null;
+
+    async function paintInvites() {
+      var box = document.getElementById("mp-invites-box");
+      var list = document.getElementById("mp-invites");
+      if (!box || !list) return;
+      var F = await friendsLoad();
+      if (!F || !F.listInvites) { box.classList.add("is-hidden"); return; }
+      var invites = [];
+      try { invites = await F.listInvites(); } catch (e) { invites = []; }
+      // only the ones that belong here, and only while we are in a room
+      invites = invites.filter(function (iv) {
+        var g = String(iv.game || "").toLowerCase();
+        return iv.room && (!g || g === "chess");
+      });
+      list.innerHTML = "";
+      if (!invites.length) { box.classList.add("is-hidden"); return; }
+      box.classList.remove("is-hidden");
+      invites.forEach(function (iv) {
+        var row = document.createElement("div");
+        row.className = "mp-list-row";
+        var nm = document.createElement("span");
+        nm.className = "mp-list-name";
+        nm.textContent = iv.username + " · " + iv.room;
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "mp-friend-btn";
+        b.textContent = "Take me there";
+        b.addEventListener("click", function () {
+          // leave the room we are in, then walk into theirs
+          try { localStorage.setItem("khelo_room", iv.room); } catch (e) {}
+          location.href = "?room=" + encodeURIComponent(iv.room);
+        });
+        row.appendChild(nm); row.appendChild(b);
+        list.appendChild(row);
+      });
     }
 
     function paintPeople(list) {
