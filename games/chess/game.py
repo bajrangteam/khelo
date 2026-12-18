@@ -42,6 +42,7 @@ selected = -1
 legal_for_selected = []
 hint_move = None
 result = ""                     # "", "1-0", "0-1", "1/2-1/2"
+seen = {}                       # position -> how many times it has happened
 result_text = ""
 
 mode = "menu"                   # menu | settings | play
@@ -56,6 +57,8 @@ piece_style = 0                 # index into PIECE_SETS
 coords_on = True
 view_2d = False                 # flat board instead of the 3D one
 look_open = False               # the quick look panel, over the board
+captured_on = True              # the trays beside the board
+material_on = True              # the +N badge
 LOOK_ROWS = []                  # (kind, index, x, y, w, h)
 look_bpage = 0                  # which page of board colours
 look_ppage = 0                  # which page of piece sets
@@ -406,7 +409,7 @@ def apply_move(mv):
 
     history.append((list(board), turn, dict(castle), ep_square, halfmove, fullmove,
                     list(move_log), list(captured_by_white), list(captured_by_black),
-                    last_move, result))
+                    last_move, result, result_text))
 
     nb, nep, ncast = make(board, mv, ep_square, castle)
     board = nb
@@ -432,7 +435,7 @@ def apply_move(mv):
 
 
 def _check_result():
-    global result, result_text
+    global result, result_text, seen
     if result:
         return
     side = turn
@@ -450,11 +453,46 @@ def _check_result():
         result = "1/2-1/2"
         result_text = "Draw - fifty moves without a capture"
         return
-    # not enough material to mate
-    pieces = [p.lower() for p in board if p != "."]
-    if all(p in ("k", "b", "n") for p in pieces) and len(pieces) <= 3:
+    # not enough material to force a mate
+    if insufficient(board):
         result = "1/2-1/2"
         result_text = "Draw - not enough pieces left"
+        return
+    # the same position three times is a draw
+    key = _position_key()
+    seen[key] = seen.get(key, 0) + 1
+    if seen[key] >= 3:
+        result = "1/2-1/2"
+        result_text = "Draw - the same position three times"
+
+
+def insufficient(bd):
+    """
+    True when neither side can force a mate. Covers the cases the rules name:
+    bare kings, a single minor piece, two knights, and bishops that all stand
+    on one colour (they can never cover both).
+    """
+    minor = []
+    for i, p in enumerate(bd):
+        if p == "." or p.lower() == "k":
+            continue
+        if p.lower() in ("r", "q", "p"):
+            return False          # a rook, a queen or a pawn can mate
+        minor.append((p.lower(), i))
+    if len(minor) <= 1:
+        return True               # K vs K, or K + one minor
+    if all(m == "n" for m, _ in minor) and len(minor) == 2:
+        return True               # two knights cannot force a mate
+    if all(m == "b" for m, _ in minor):
+        colours = set(((i % 8) + (i // 8)) % 2 for _, i in minor)
+        return len(colours) == 1  # every bishop on the same colour
+    return False
+
+
+def _position_key():
+    """The board, the side to move, the rights and the en passant square."""
+    return "".join(board) + turn + "".join(
+        k for k in "KQkq" if castle.get(k)) + str(ep_square)
 
 
 def undo():
@@ -464,8 +502,8 @@ def undo():
     if not history:
         return False
     (board, turn, castle, ep_square, halfmove, fullmove,
-     move_log, captured_by_white, captured_by_black, last_move, result) = history.pop()
-    result_text = ""
+     move_log, captured_by_white, captured_by_black, last_move, result,
+     result_text) = history.pop()
     selected = -1
     legal_for_selected = []
     hint_move = None
@@ -491,6 +529,8 @@ def reset(side="w", lvl=1, vs="ai"):
     last_move = None
     result = ""
     result_text = ""
+    seen.clear()
+    seen[_position_key()] = 1
     selected = -1
     legal_for_selected = []
     hint_move = None
@@ -1682,7 +1722,7 @@ def _draw_trays(x0, y0, size, cell):
     st = PIECE_SETS[max(0, min(len(PIECE_SETS) - 1, piece_style))]
     gsize = cell * 0.52
     step = gsize * 0.78
-    lead = _material()
+    lead = _material() if material_on else 0
 
     def row(taken, y, badge):
         if not taken and not badge:
@@ -1697,8 +1737,9 @@ def _draw_trays(x0, y0, size, cell):
             _txt(badge, x + gsize * 0.5, y, max(8, gsize * 0.62),
                  "#8fbf8f" if lead > 0 else "#c99a9a", align="left", weight="800")
 
+    # the badge sits beside the side that is ahead, and says +N
     row([p.upper() for p in captured_by_black], y0 - cell * 0.46,
-        ("+%d" % lead) if lead < 0 else "")
+        ("+%d" % -lead) if lead < 0 else "")
     row([p.lower() for p in captured_by_white], y0 + size + cell * 0.46,
         ("+%d" % lead) if lead > 0 else "")
 
@@ -1768,7 +1809,8 @@ def draw_play():
 
     # the strip under the board
     _l, _t, _r, _b = _board_bounds()
-    _draw_trays(_l, _t, _r - _l, (_b - _t) / 8.0)
+    if captured_on:
+        _draw_trays(_l, _t, _r - _l, (_b - _t) / 8.0)
     # the frame reaches below the squares, so clear it before writing
     strip_y = min(_b + max(24.0, CELL * 0.78), H - 9 * UI)
     text_y = min(strip_y, H - max(12.0, 11 * UI))
@@ -2074,9 +2116,12 @@ def draw_settings():
         rows = [("view3d", "3D board", not view_2d),
                 ("coords", "Coordinates on the board", coords_on),
                 ("last", "Highlight the last move", highlight_last),
-                ("moves", "Show the moves of a piece", show_moves)]
-        ry = grid_y + max(8.0, H * 0.015)
-        rh = max(38.0, H * 0.075)
+                ("moves", "Show the moves of a piece", show_moves),
+                ("captured", "Show captured pieces", captured_on),
+                ("material", "Show the material lead", material_on),
+                ("sound", "Sound", sounds_on)]
+        ry = grid_y + max(6.0, H * 0.012)
+        rh = max(30.0, H * 0.058)
         for key, label, on in rows:
             _txt(label, pad + W * 0.02, ry + rh / 2, max(10, rh * 0.28),
                  "#f3ead9", align="left", weight="600")
@@ -2153,7 +2198,8 @@ def _save_prefs():
             "theme": theme, "view": view, "sounds": sounds_on,
             "side": player_side, "helper": helper_on, "level": level,
             "pieces": piece_style, "coords": coords_on,
-            "last": highlight_last, "moves": show_moves, "flat": view_2d}))
+            "last": highlight_last, "moves": show_moves, "flat": view_2d,
+            "captured": captured_on, "material": material_on}))
     except Exception:
         pass
 
@@ -2161,6 +2207,7 @@ def _save_prefs():
 def _load_prefs():
     global theme, view, sounds_on, player_side, helper_on, level
     global piece_style, coords_on, highlight_last, show_moves, view_2d
+    global captured_on, material_on
     if not JS:
         return
     try:
@@ -2179,6 +2226,8 @@ def _load_prefs():
         highlight_last = bool(d.get("last", True))
         show_moves = bool(d.get("moves", True))
         view_2d = bool(d.get("flat", False))
+        captured_on = bool(d.get("captured", True))
+        material_on = bool(d.get("material", True))
     except Exception:
         pass
 
@@ -2237,6 +2286,12 @@ def tap(x, y):
                     globals()["highlight_last"] = not highlight_last
                 elif key == "moves":
                     globals()["show_moves"] = not show_moves
+                elif key == "captured":
+                    globals()["captured_on"] = not captured_on
+                elif key == "material":
+                    globals()["material_on"] = not material_on
+                elif key == "sound":
+                    globals()["sounds_on"] = not sounds_on
                 _apply_look()
                 _save_prefs()
                 return

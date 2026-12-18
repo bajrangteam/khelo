@@ -11,7 +11,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="shortcut icon" href="favicon-48.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
   <div class="glow" aria-hidden="true"></div>
@@ -97,10 +97,10 @@
 
   <script type="module">
     import { init, user, onAuth, signIn, mountChip, cachedUsername, findPlayer,
-             ensurePlayerId } from "./auth.js?v=25";
+             ensurePlayerId } from "./auth.js?v=26";
     import { listFriends, listRequests, listInvites, listSent, sendRequest,
              acceptRequest, rejectRequest, removeFriend, inviteToRoom, dismissInvite,
-             setPresence, watch } from "./friends.js?v=25";
+             setPresence, watch } from "./friends.js?v=26";
 
 
     mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
@@ -158,9 +158,12 @@
         mailCount++;
         const r = row(
           '<span class="fname">' + escapeHtml(iv.username) + '</span>' +
-          '<span class="fmeta">invited you to room ' + escapeHtml(iv.room) + '</span>' +
+          '<span class="fmeta">invited you to ' +
+            escapeHtml(String(iv.game || "ludo").toUpperCase()) + ' room ' +
+            escapeHtml(iv.room) + '</span>' +
           '<span class="facts">' +
-            '<button class="fbtn fbtn-primary" data-join="' + escapeHtml(iv.room) + '">Join</button>' +
+            '<button class="fbtn fbtn-primary" data-join="' + escapeHtml(iv.room) +
+              '" data-game="' + escapeHtml(String(iv.game || "ludo")) + '">Join</button>' +
             '<button class="fbtn" data-dismiss="' + escapeHtml(iv.uid) + '">Dismiss</button>' +
           '</span>');
         mail.appendChild(r);
@@ -222,8 +225,12 @@
       $("mail-list").querySelectorAll("[data-join]").forEach((b) => {
         b.addEventListener("click", () => {
           const code = b.dataset.join;
+          // the invite says which game it is for; without this a chess
+          // invite dropped the guest into Ludo
+          let g = String(b.dataset.game || "ludo").toLowerCase();
+          if (["ludo", "chess", "battle"].indexOf(g) < 0) g = "ludo";
           try { localStorage.setItem("khelo_room", code); } catch (e) {}
-          location.href = "games/ludo/?room=" + encodeURIComponent(code);
+          location.href = "games/" + g + "/?room=" + encodeURIComponent(code);
         });
       });
       $("mail-list").querySelectorAll("[data-dismiss]").forEach((b) => {

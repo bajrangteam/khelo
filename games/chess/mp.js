@@ -131,6 +131,12 @@ export async function enter(code, name) {
     room = wanted;
     isHost = false;
     hostId = String((snap.val() || {}).host || "");
+    // chess is a game for two: turn the third arrival away instead of
+    // quietly starting a three-way room nobody can play in
+    const seats = await api.get(api.ref(db, `rooms/${wanted}/players`));
+    if (seats.exists() && seats.numChildren() >= 2 && !seats.child(uid).exists()) {
+      throw new Error("That room is already full.");
+    }
   } else {
     // pick a code nobody is using
     for (let attempt = 0; attempt < 6; attempt++) {
@@ -164,7 +170,7 @@ export async function enter(code, name) {
 
   try {
     await api.set(stateRef, {
-      name: (name || "Player").slice(0, 12),
+      name: (name || "Player").slice(0, 20),
       seat: -1, connected: 1, joined: Date.now()
     });
   } catch (err) {
@@ -197,6 +203,11 @@ export function watchMeta(cb) {
   if (!metaRef) return;
   unsubMeta = api.onValue(metaRef, (snap) => {
     const v = snap.val() || {};
+    if (!snap.exists() && !isHost) {
+      // the host has closed the room
+      cb({ closed: true });
+      return;
+    }
     if (v.host) hostId = String(v.host);
     cb(v);
   });
@@ -212,10 +223,14 @@ export function sendAction(payload) {
 // The host picks those up, applies them, and clears them away.
 export function watchActions(cb) {
   if (!actionsRef) return;
+  // Both clients hear every action. If both removed them, whichever listener
+  // ran first would eat it and the host would never apply the move. Only the
+  // host consumes and clears.
   unsubActions = api.onValue(actionsRef, (snap) => {
+    if (!isHost) return;
     snap.forEach((child) => {
       const v = child.val() || {};
-      if (v.payload) cb(String(v.payload));
+      if (v.payload && v.from !== uid) cb(String(v.payload));
       api.remove(child.ref);
     });
   });

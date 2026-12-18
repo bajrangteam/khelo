@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
-  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
   <main class="stage">
@@ -76,7 +76,8 @@
             <div id="mp-list" class="mp-list"></div>
             <p class="mp-label">Invite a friend</p>
             <div id="mp-friends" class="mp-friends"></div>
-            <button id="mp-start" class="mp-btn mp-primary" type="button">Start the game</button>
+            <button id="mp-start" class="mp-btn mp-primary is-hidden" type="button">Start the game</button>
+            <p id="mp-wait" class="mp-hint">Waiting for the host to start…</p>
             <button id="mp-leave" class="mp-btn mp-ghost" type="button">Leave room</button>
           </div>
         </div>
@@ -98,7 +99,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=25";
+      from "../../auth.js?v=26";
 
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
@@ -111,7 +112,7 @@
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
 
-    import("../../friends.js?v=25").then((F) => {
+    import("../../friends.js?v=26").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
@@ -204,7 +205,7 @@
         // shadows. Python draws the overlays on top of it.
         try {
           ltext.textContent = "Setting the board…";
-          var B3 = await import("./board3d.js?v=25");
+          var B3 = await import("./board3d.js?v=26");
           var c3 = document.createElement("canvas");
           var r = canvas.getBoundingClientRect();
           await B3.init(c3, Math.round(r.width), Math.round(r.height),
@@ -221,7 +222,7 @@
         fill.style.width = "55%";
         ltext.textContent = "Reading the board…";
         // versioned, or a browser that cached yesterday's board keeps drawing it
-        var source = await (await fetch("game.py?v=25")).text();
+        var source = await (await fetch("game.py?v=26")).text();
         await pyodide.runPythonAsync(source);
         fill.style.width = "85%";
 
@@ -385,6 +386,11 @@
         document.getElementById("mp-room").classList.remove("is-hidden");
         mpLive = true;
         mpHost = M.hosting();
+        // only the host starts the game; the guest is told to wait
+        var startBtn = document.getElementById("mp-start");
+        var waitNote = document.getElementById("mp-wait");
+        if (startBtn) startBtn.classList.toggle("is-hidden", !mpHost);
+        if (waitNote) waitNote.classList.toggle("is-hidden", mpHost);
         paintFriends(room);
 
         M.watchPlayers(function (list) {
@@ -399,6 +405,15 @@
 
         M.watchMeta(function (m) {
           if (!m) return;
+          if (m.closed) {
+            // the host shut the room; do not leave the guest on a dead board
+            mpLive = false; roundStarted = false; mpHost = false;
+            document.getElementById("mp-panel").classList.remove("is-hidden");
+            document.getElementById("mp-room").classList.add("is-hidden");
+            document.getElementById("mp-form").classList.remove("is-hidden");
+            say("The host closed the room.");
+            return;
+          }
           if (m.snap && !mpHost && applyNetFn) {
             applyNetFn(m.snap);
             if (getModeFn && getModeFn() !== "play") {
@@ -474,7 +489,7 @@
         b.textContent = "Invite";
         b.addEventListener("click", async function () {
           b.disabled = true; b.textContent = "…";
-          var r = await F.inviteToRoom(f.uid, room, myName || "");
+          var r = await F.inviteToRoom(f.uid, room, myName || "", "chess");
           b.textContent = r.ok ? "Sent" : "Failed";
           if (!r.ok) b.disabled = false;
         });
@@ -546,6 +561,7 @@
     });
 
     document.getElementById("mp-start").addEventListener("click", async function () {
+      if (!mpHost) return;                 // a guest cannot start the game
       try {
         var M = await mpLoad();
         roundStarted = true;

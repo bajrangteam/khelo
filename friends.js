@@ -8,7 +8,7 @@
 //   presence/{uid}                 heartbeat, so friends can see who is on
 // ---------------------------------------------------------------------------
 
-import { getDb, findPlayer, ensurePlayerId } from "./auth.js?v=25";
+import { getDb, findPlayer, ensurePlayerId } from "./auth.js?v=26";
 
 const PRESENCE_MS = 45000;      // how often we say "still here"
 const ONLINE_WINDOW = 90000;    // a beat older than this is treated as gone
@@ -191,12 +191,15 @@ export async function removeFriend(uid) {
 }
 
 /** Invite a friend into the room I am sitting in. */
-export async function inviteToRoom(friendUid, room, myName) {
+export async function inviteToRoom(friendUid, room, myName, game) {
   const c = await ready();
   if (!c || !room) return { ok: false, error: "Open a room first." };
   try {
+    // The game matters: without it the guest was dropped into Ludo whatever
+    // the invite was for.
     await c.api.set(c.api.ref(c.db, "invites/" + friendUid + "/" + c.uid),
                     { room: String(room).toUpperCase(), username: myName || "Player",
+                      game: String(game || "ludo").toLowerCase(),
                       at: stamp() });
     return { ok: true };
   } catch (e) {
