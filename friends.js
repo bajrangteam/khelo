@@ -8,7 +8,7 @@
 //   presence/{uid}                 heartbeat, so friends can see who is on
 // ---------------------------------------------------------------------------
 
-import { getDb, findPlayer, ensurePlayerId } from "./auth.js";
+import { getDb, findPlayer, ensurePlayerId } from "./auth.js?v=5";
 
 const PRESENCE_MS = 45000;      // how often we say "still here"
 const ONLINE_WINDOW = 90000;    // a beat older than this is treated as gone
@@ -125,7 +125,8 @@ export async function listSent() {
 /** Ask someone to be friends. Returns { ok, error? }. */
 export async function sendRequest(toUid, myName) {
   const c = await ready();
-  if (!c) return { ok: false, error: "Sign in first." };
+  if (!c) return { ok: false, error: "Sign-in has not finished yet. " +
+                                       "Reload the page and try again." };
   if (toUid === c.uid) return { ok: false, error: "That is you." };
 
   let myId = "";

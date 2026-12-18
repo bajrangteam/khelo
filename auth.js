@@ -348,6 +348,9 @@ export async function setUsername(raw) {
 /** The database handle, for the modules that keep their own data. */
 export async function getDb() {
   await load();
+  // the first answer about who is signed in arrives a moment after the page
+  // loads, so wait for it rather than reporting "not signed in" too early
+  if (!ready) { try { await init(); } catch (e) {} }
   if (!db || !currentUser) return null;
   return { db, api: dbMod, uid: currentUser.uid, user: currentUser };
 }

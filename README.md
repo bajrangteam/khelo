@@ -432,8 +432,8 @@ Firebase, Realtime Database, Rules.
 ## A note for whoever edits this next
 
 `style.css`, `auth.js` and `friends.js` are linked with a version:
-`style.css?v=4`, `auth.js?v=4`. **Bump that number in every page whenever you
-change one of those files.** Without it, a browser that cached the old copy
+`style.css?v=4`, `auth.js?v=4`. **Bump that number everywhere, in every page and inside `friends.js`, whenever you
+change one of those files.** Two different specifiers for the same file (`auth.js` and `auth.js?v=5`) make the browser load it twice, as two separate modules with two separate ideas of who is signed in - which shows up as "Sign in first" on a page that is plainly signed in. Without it, a browser that cached the old copy
 keeps using it - which looks exactly like a fix that did not work, or a page
 that stops loading because it imports a function the cached file does not have.
 
