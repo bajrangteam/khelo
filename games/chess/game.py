@@ -817,11 +817,41 @@ def _shadow(cx, cy, r, ry):
     ctx.restore()
 
 
+def _piece_image(p):
+    """The rendered 3D piece for this character, or None."""
+    if not JS:
+        return None
+    try:
+        fn = getattr(window, "kheloPieceImage", None)
+        if fn is None:
+            return None
+        return fn("w" if p.isupper() else "b", p.lower())
+    except Exception:
+        return None
+
+
 def _draw_piece(p, cx, cy, s):
     """
     Draw one piece. `s` is the square size; the piece is drawn to about
     three quarters of it, sitting on a small base, the way a real set does.
     """
+    img = _piece_image(p)
+    if img is not None:
+        # a soft shadow under it, so it does not float
+        _shadow(cx, cy + s * 0.40, s * 0.34, s * 0.085)
+        try:
+            # a soft dark edge, so a pale piece still separates from a pale square
+            ctx.save()
+            ctx.shadowColor = "rgba(20,12,4,0.55)"
+            ctx.shadowBlur = s * 0.075
+            ctx.shadowOffsetY = s * 0.012
+            ctx.drawImage(img, cx - s * 0.63, cy - s * 0.68, s * 1.26, s * 1.26)
+            ctx.restore()
+            return
+        except Exception:
+            ctx.restore()
+            pass
+
     face, face_dark, line = _piece_colours(p)
     k = p.lower()
     u = s * 0.80
