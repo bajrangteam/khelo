@@ -450,3 +450,4 @@ change one of those files.** Two different specifiers for the same file (`auth.j
 - **Rooms** exactly like Ludo: create or join with a code, invite friends from the list inside the room, and the host's board is published to everybody.
 
 `games/chess/test_chess.py` holds the checks: `python3 games/chess/test_chess.py`.
+
