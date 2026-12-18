@@ -1438,10 +1438,13 @@ def draw_play():
             _fill_quad(_quad(sq_i), th["last"], 0.28)
 
     # the piece you picked: a green ring, so the piece stays readable
+    stuck = False
     if selected >= 0:
         pts = _quad(selected)
-        _fill_quad(pts, th["sel"], 0.20)
-        _stroke_quad(pts, th["sel"], max(2.5, CELL * 0.075))
+        stuck = not legal_for_selected
+        ring = "#d9534f" if stuck else th["sel"]
+        _fill_quad(pts, ring, 0.16 if stuck else 0.20)
+        _stroke_quad(pts, ring, max(2.5, CELL * 0.075))
 
     # king in check
     if not result and in_check(board, turn):
@@ -1490,8 +1493,12 @@ def draw_play():
          align="left", weight="700")
     turn_no = max(1, (len(move_log) // 2) + 1)
     who = "White" if turn == "w" else "Black"
-    _txt("%d. %s's move" % (turn_no, who), BX + BOARD, text_y,
-         max(9, 12 * UI), "#e8dcc8", align="right", weight="700")
+    if stuck:
+        _txt("That piece cannot move", BX + BOARD / 2, text_y,
+             max(9, 12 * UI), "#ff9d99", align="center", weight="700")
+    else:
+        _txt("%d. %s's move" % (turn_no, who), BX + BOARD, text_y,
+             max(9, 12 * UI), "#e8dcc8", align="right", weight="700")
 
     _btn(BTN_MENU, _icon_menu, False)
     _btn(BTN_RESTART, _icon_restart, False)

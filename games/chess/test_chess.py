@@ -99,6 +99,24 @@ for _ in range(24):
         break
 check("the computer only plays legal moves", legal_ok, True)
 
+# --- a blocked piece must say so, not show nothing ---
+def idx(n):
+    return (8 - int(n[1])) * 8 + "abcdefgh".index(n[0])
+
+b = ["."] * 64
+b[idx("d2")] = "P"; b[idx("d3")] = "p"; b[idx("e1")] = "K"; b[idx("e8")] = "k"
+game.board = b
+game.turn, game.ep_square, game.result = "w", -1, ""
+game.castle = {"K": False, "Q": False, "k": False, "q": False}
+check("a blocked pawn has no moves",
+      len([m for m in game.legal_moves(game.board, "w", -1, game.castle)
+           if m[0] == idx("d2")]), 0)
+b[idx("d3")] = "."
+game.board = b
+check("the same pawn moves once the square is free",
+      len([m for m in game.legal_moves(game.board, "w", -1, game.castle)
+           if m[0] == idx("d2")]), 2)
+
 # --- the online snapshot round trip ---
 game.reset()
 play(("d2", "d4"))
