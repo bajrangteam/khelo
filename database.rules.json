@@ -17,7 +17,7 @@
           "$uid": {
             ".write": "auth != null && (auth.uid === $uid || data.parent().parent().child('meta').child('host').val() === auth.uid)",
             "name": {
-              ".validate": "newData.isString() && newData.val().length <= 12"
+              ".validate": "newData.isString() && newData.val().length <= 20"
             },
             "seat": {
               ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 3"

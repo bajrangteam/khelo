@@ -57,8 +57,7 @@
           <div id="mp-form">
             <h2>Play with friends</h2>
             <p class="mp-note">Everyone on the same code plays the same board.</p>
-            <input id="mp-name" class="mp-input" type="text" maxlength="12"
-                   placeholder="Your name" autocomplete="off" spellcheck="false">
+            <p id="mp-you" class="mp-status"></p>
             <button id="mp-create" class="mp-btn mp-primary" type="button">Create a room</button>
             <div class="mp-row">
               <input id="mp-code" class="mp-input" type="text" maxlength="5"
@@ -458,6 +457,7 @@
       var say = function (t) { status.textContent = t || ""; };
 
       document.getElementById("mp-open").addEventListener("click", async function () {
+        showYou();
         // a room needs an account - it is what makes your seat yours
         if (!window.kheloSignedIn || !window.kheloSignedIn()) {
           panel.classList.remove("is-hidden");
@@ -480,6 +480,14 @@
       });
 
       // ---- the sign-in gate ------------------------------------------
+      function showYou() {
+        var el = document.getElementById("mp-you");
+        if (!el) return;
+        var n = (window.kheloUsername && window.kheloUsername()) ||
+                (((window.kheloUser && window.kheloUser()) || {}).displayName || "");
+        el.textContent = n ? "Playing as " + n : "";
+      }
+
       var gateEl = document.getElementById("mp-gate");
       var gateErr = document.getElementById("mp-gate-err");
 
@@ -506,10 +514,7 @@
           await window.kheloSignIn();
           hideGate();
           formEl.classList.remove("is-hidden");
-          var u = window.kheloUser && window.kheloUser();
-          if (u && u.displayName) {
-            document.getElementById("mp-name").value = u.displayName.split(" ")[0];
-          }
+          showYou();
         } catch (e) {
           gateErr.textContent = e.message;
         }
@@ -521,8 +526,13 @@
         try {
           var M = await mpLoad();
           say("Connecting…");
-          myName = (document.getElementById("mp-name").value || "").trim()
-                   || ("Player " + Math.floor(Math.random() * 90 + 10));
+          // the account already knows who this is: the username they picked,
+          // or their Google name, and only then a fallback
+          var acc = (window.kheloUser && window.kheloUser()) || null;
+          myName = (window.kheloUsername && window.kheloUsername()) ||
+                   (acc && acc.displayName ? acc.displayName.split(" ")[0] : "") ||
+                   ("Player " + Math.floor(Math.random() * 90 + 10));
+          if (myName.length > 20) myName = myName.slice(0, 20);
           mpNames[M.me()] = myName;
           var room = await M.enter(want, myName);
           codeEl.textContent = room;
@@ -1059,7 +1069,8 @@
   </script>
 
   <script type="module">
-    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=3";
+    import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
+      from "../../auth.js?v=3";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 
@@ -1070,6 +1081,7 @@
     window.kheloSignedIn = () => signedIn();
     window.kheloSignIn = () => signIn();
     window.kheloUser = () => user();
+    window.kheloUsername = () => cachedUsername();
   </script>
 </body>
 </html>
