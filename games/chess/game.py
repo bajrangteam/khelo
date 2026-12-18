@@ -934,8 +934,11 @@ def _piece_pos(sq):
     """Kept for the tests: where a piece sits, from the projected square."""
     pts = _quad(sq)
     if not pts:
+        # the same geometry the hit test uses, or a tap lands on the wrong
+        # square the moment the 3D board is not there
         f, r = _filerank(sq)
-        return BX + (f + 0.5) * CELL, BY + (r + 0.5) * CELL, CELL
+        x0, y0, size, cell = _flat_geometry()
+        return x0 + (f + 0.5) * cell, y0 + (r + 0.5) * cell, cell
     cx = sum(p[0] for p in pts) / 4.0
     cy = sum(p[1] for p in pts) / 4.0
     h = max(p[1] for p in pts) - min(p[1] for p in pts)
