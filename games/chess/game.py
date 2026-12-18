@@ -43,6 +43,7 @@ legal_for_selected = []
 hint_move = None
 result = ""                     # "", "1-0", "0-1", "1/2-1/2"
 seen = {}                       # position -> how many times it has happened
+ply = 0                         # half-moves played, so a late message can be spotted
 result_text = ""
 
 mode = "menu"                   # menu | settings | play
@@ -388,8 +389,9 @@ def apply_move(mv):
     """Play a move on the live board and record everything for undo."""
     global board, turn, castle, ep_square, halfmove, fullmove, result, result_text
     global last_move, captured_by_white, captured_by_black, selected, legal_for_selected
-    global hint_move
+    global hint_move, ply
 
+    ply += 1
     frm, to, promo = mv
     p = board[frm]
     side = _side(p)
@@ -504,6 +506,7 @@ def undo():
     (board, turn, castle, ep_square, halfmove, fullmove,
      move_log, captured_by_white, captured_by_black, last_move, result,
      result_text) = history.pop()
+    globals()["ply"] = max(0, ply - 1)
     selected = -1
     legal_for_selected = []
     hint_move = None
@@ -531,6 +534,7 @@ def reset(side="w", lvl=1, vs="ai"):
     result_text = ""
     seen.clear()
     seen[_position_key()] = 1
+    globals()["ply"] = 0
     selected = -1
     legal_for_selected = []
     hint_move = None
@@ -2457,9 +2461,12 @@ def _online_my_turn():
 
 def _play_local(frm, to, promo):
     """A move made on this device."""
-    mv = (frm, to, promo)
-    if mv not in legal_moves(board, turn, ep_square, castle):
+    # Match on the two squares only: legal_moves always reports the promotion
+    # as "", so comparing the whole triple rejected every promotion.
+    legal = [(m[0], m[1]) for m in legal_moves(board, turn, ep_square, castle)]
+    if (frm, to) not in legal:
         return False
+    mv = (frm, to, promo)
     apply_move(mv)
     if _net_on:
         _send(mv)
@@ -2486,6 +2493,10 @@ def _after_move():
 
 
 def _undo_pair():
+    # Guarded here as well as at the button: undo is local, and in a room it
+    # would take this board back while the other one stayed put.
+    if _net_on:
+        return False
     """Take back one move, or two when playing the computer."""
     if not history:
         return
@@ -2636,6 +2647,7 @@ def snapshot():
         "cb": captured_by_black[-8:],
         "r": result,
         "rt": result_text,
+        "ply": ply,          # how many half-moves this position has seen
     })
 
 
@@ -2643,12 +2655,21 @@ def apply_net(raw):
     """A guest receives the host's position and simply shows it."""
     global board, turn, castle, ep_square, halfmove, fullmove, last_move
     global move_log, captured_by_white, captured_by_black, result, result_text
-    global selected, legal_for_selected, hint_move
+    global selected, legal_for_selected, hint_move, ply, pending_promotion
     try:
         d = json.loads(raw)
     except Exception:
         return False
     if not isinstance(d, dict) or len(d.get("b", "")) != 64:
+        return False
+
+    # A heartbeat sent before the guest's own move can land after it. Applying
+    # it would wipe the move off the guest's board and leave both players
+    # waiting. The check has to happen BEFORE anything is written: it used to
+    # sit further down, so the board was already overwritten by the time it
+    # returned False.
+    incoming = int(d.get("ply", -1))
+    if incoming >= 0 and incoming < ply:
         return False
 
     board = list(d["b"])
@@ -2665,9 +2686,12 @@ def apply_net(raw):
     captured_by_black = list(d.get("cb", []))
     result = d.get("r", "")
     result_text = d.get("rt", "")
+    if incoming >= 0:
+        ply = incoming
     selected = -1
     legal_for_selected = []
     hint_move = None
+    pending_promotion = None      # a picker left open would promote a stale move
     return True
 
 
