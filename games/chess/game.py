@@ -1453,12 +1453,17 @@ def _side_buttons():
     BTN_HINT = (x, min(bottom, H - 8 * UI) - s * 2 - 8 * UI, s, s)
 
 
-def _btn(rect, icon, on):
+def _btn(rect, icon, on, dim=False):
+    """A round icon button. `dim` says it is not available in this mode."""
     x, y, w, h = rect
     _rr(x, y, w, h, w * 0.24,
         fill="rgba(22,14,8,0.72)" if not on else "rgba(47,168,79,0.85)",
         stroke="rgba(255,240,220,0.18)", lw=1)
+    ctx.save()
+    if dim:
+        ctx.globalAlpha = 0.32
     icon(x + w / 2, y + h / 2, w * 0.52)
+    ctx.restore()
 
 
 def _level_name():
@@ -1818,7 +1823,11 @@ def draw_play():
          align="left", weight="700")
     turn_no = max(1, (len(move_log) // 2) + 1)
     who = "White" if turn == "w" else "Black"
-    if stuck:
+    if net_error:
+        # a move that could not be sent must never look like it was
+        _txt(net_error, (_l + _r) / 2, text_y,
+             max(8, 11 * UI), "#ff9d99", align="center", weight="700")
+    elif stuck:
         _txt("That piece cannot move", (_l + _r) / 2, text_y,
              max(9, 12 * UI), "#ff9d99", align="center", weight="700")
     else:
@@ -1826,11 +1835,11 @@ def draw_play():
              max(9, 12 * UI), "#e8dcc8", align="right", weight="700")
 
     _btn(BTN_MENU, _icon_menu, False)
-    _btn(BTN_RESTART, _icon_restart, False)
+    _btn(BTN_RESTART, _icon_restart, False, dim=_net_on)
     _btn(BTN_LOOK, _icon_palette, look_open)
     if players_mode != "online":
         _btn(BTN_HINT, _icon_bulb, hint_move is not None)
-    _btn(BTN_UNDO, _icon_undo, False)
+    _btn(BTN_UNDO, _icon_undo, False, dim=_net_on)
 
     if result:
         cx, cy = (_l + _r) / 2, (_t + _b) / 2
@@ -2355,12 +2364,18 @@ def tap(x, y):
         mode = "menu"
         return
     if _hit(BTN_RESTART, x, y):
+        if _net_on:
+            # a new game has to be agreed by both sides; doing it here would
+            # leave the other device on the old position
+            return
         start_game(players_mode, level, player_side if player_side != "alt" else "w")
         return
     if _hit(BTN_LOOK, x, y):
         globals()["look_open"] = not look_open
         return
     if _hit(BTN_UNDO, x, y):
+        if _net_on:
+            return          # undo is local; in a room it would desync the game
         _undo_pair()
         return
     if _hit(BTN_HINT, x, y):
@@ -2672,6 +2687,7 @@ def _push():
 
 
 _push_state = lambda: None
+net_error = ""                  # why a move could not be sent, if it could not
 
 
 def set_pusher(fn):
@@ -2680,13 +2696,31 @@ def set_pusher(fn):
 
 
 def _send(mv):
+    """
+    Hand the guest's move to the page, which pushes it to the host.
+
+    A missing netAction used to be swallowed here, so a guest could play all
+    game while the host never saw a single move. If the page has not wired it
+    up, say so rather than pretending the move went out.
+    """
+    global net_error
     if not JS or _net_host:
         return
     try:
-        window.netAction(json.dumps({"a": "move", "f": mv[0], "t": mv[1],
-                                     "p": mv[2], "from": window.netUid()}))
-    except Exception:
-        pass
+        fn = getattr(window, "netAction", None)
+        if fn is None:
+            net_error = "This device cannot send moves. Reload the page."
+            return
+        who = ""
+        try:
+            who = window.netUid()
+        except Exception:
+            who = ""
+        fn(json.dumps({"a": "move", "f": mv[0], "t": mv[1],
+                       "p": mv[2], "from": who}))
+        net_error = ""
+    except Exception as e:
+        net_error = "Could not send the move: %s" % e
 
 
 # ---------------------------------------------------------------------------
