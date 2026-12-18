@@ -671,6 +671,7 @@ THEMES = [
 CELL = 60.0
 BX, BY = 40.0, 40.0
 BOARD = 480.0
+BH = 480.0              # how tall the board looks once it is tipped away
 PORTRAIT = False
 UI = 1.0
 canvas = None
@@ -687,6 +688,7 @@ MENU_SLOTS = []          # (x, y, w, h, level)
 BTN_PLAY = (0, 0, 0, 0)
 BTN_SETTINGS = (0, 0, 0, 0)
 BTN_TWO = (0, 0, 0, 0)
+BTN_ROOM = (0, 0, 0, 0)
 SET_ROWS = []            # (key, x, y, w, h, value)
 PROMO_RECTS = []         # (piece, x, y, w, h)
 
@@ -697,10 +699,10 @@ def set_size(w, h):
     PORTRAIT = H > W * 1.05
     if PORTRAIT:
         # board across the top, controls underneath
-        BOARD = min(W - 30.0, H * 0.54)
+        BOARD = min(W - 26.0, H * 0.60)
         CELL = BOARD / 8.0
         BX = (W - BOARD) / 2.0
-        BY = max(58.0, H * 0.085)
+        BY = max(46.0, H * 0.075)
     else:
         # room above and below for the captured pieces and the status line
         BOARD = min(H - 132.0, W * 0.60)
@@ -708,6 +710,7 @@ def set_size(w, h):
         BX = (W - BOARD) / 2.0 - 10.0 * (W / 1000.0)
         BY = (H - BOARD) / 2.0 + 4.0
     UI = max(0.75, min(1.5, min(W, H) / 560.0))
+    _build_projection()
 
 
 def set_dpr(d):
@@ -774,18 +777,105 @@ def _theme():
     return THEMES[max(0, min(len(THEMES) - 1, theme))]
 
 
-def _xy(sq):
-    """Board square index to canvas x, y of its top-left corner."""
+# The board is not looked at from straight above: it is tipped away, so the
+# far edge is smaller and higher, the way a real board looks on a table.
+PERSP = 0.52            # how much the far edge shrinks
+_FAR = 1.0 / (1.0 + PERSP)
+
+
+def _vscale(v):
+    """How wide the board is at depth v (0 = far edge, 1 = near edge)."""
+    return 1.0 / (1.0 + PERSP * (1.0 - v))
+
+
+_BAND_Y = []            # y of the 9 rank boundaries, far to near
+_BAND_W = []            # half width at each boundary
+
+
+def _build_projection():
+    global _BAND_Y, _BAND_W, BH
+    _BAND_Y = []
+    _BAND_W = []
+    steps = 24
+    # integrate the scale down the board, so the rows get taller as they
+    # come closer, which is what makes it read as a tilted surface
+    total = 0.0
+    samples = []
+    for i in range(9):
+        v = i / 8.0
+        samples.append(_vscale(v))
+    for i in range(9):
+        _BAND_W.append(BOARD * 0.5 * samples[i])
+    VERT = 1.52 if PORTRAIT else 1.0
+    BH = BOARD * VERT
+    acc = 0.0
+    _BAND_Y.append(BY)
+    for r in range(8):
+        v0, v1 = r / 8.0, (r + 1) / 8.0
+        h = 0.0
+        for k in range(steps):
+            v = v0 + (v1 - v0) * (k + 0.5) / steps
+            h += _vscale(v) * (v1 - v0) / steps
+        acc += h
+        _BAND_Y.append(BY + acc * BH)
+    # normalise so the board ends exactly at BY + BH
+    span = _BAND_Y[-1] - BY
+    if span > 0:
+        k = BH / span
+        _BAND_Y = [BY + (y - BY) * k for y in _BAND_Y]
+
+
+def _band(r):
+    """y range and half width of rank r (0 = the far rank)."""
+    return _BAND_Y[r], _BAND_Y[r + 1], _BAND_W[r], _BAND_W[r + 1]
+
+
+def _quad(sq):
+    """The four corners of a square, as the tilt makes it appear."""
     f, r = _filerank(sq)
-    return BX + f * CELL, BY + r * CELL
+    y0, y1, w0, w1 = _band(r)
+    cx = BX + BOARD / 2.0
+    u0, u1 = f / 8.0, (f + 1) / 8.0
+    return [
+        (cx - w0 + 2 * w0 * u0, y0), (cx - w0 + 2 * w0 * u1, y0),
+        (cx - w1 + 2 * w1 * u1, y1), (cx - w1 + 2 * w1 * u0, y1),
+    ]
+
+
+def _piece_pos(sq):
+    """Where to put a piece: centre, and how big, for its square."""
+    f, r = _filerank(sq)
+    y0, y1, w0, w1 = _band(r)
+    w = (w0 + w1) / 2.0
+    cx = BX + BOARD / 2.0 + ((f + 0.5) / 8.0 - 0.5) * 2 * w
+    # the picture already carries a little air around the piece, so the
+    # square height is the size to draw it at, not more
+    h = y1 - y0
+    cy = y0 + h * 0.52
+    return cx, cy, h * 0.88
 
 
 def _sq_at(x, y):
-    f = int((x - BX) // CELL)
-    r = int((y - BY) // CELL)
-    if 0 <= f < 8 and 0 <= r < 8:
-        return r * 8 + f
-    return -1
+    """Which square is under a finger, once the tilt is undone."""
+    if not _BAND_Y:
+        return -1
+    if y < _BAND_Y[0] or y > _BAND_Y[-1]:
+        return -1
+    r = 0
+    for i in range(8):
+        if _BAND_Y[i] <= y <= _BAND_Y[i + 1]:
+            r = i
+            break
+    y0, y1, w0, w1 = _band(r)
+    t = (y - y0) / max(0.001, (y1 - y0))
+    w = w0 + (w1 - w0) * t
+    cx = BX + BOARD / 2.0
+    u = (x - (cx - w)) / max(0.001, 2 * w)
+    if u < 0 or u > 1:
+        return -1
+    f = int(u * 8)
+    f = max(0, min(7, f))
+    return r * 8 + f
 
 
 def _hit(rect, x, y):
@@ -1078,9 +1168,7 @@ THEMES = [
 
 CELL = 60.0
 BX, BY = 40.0, 40.0
-BOARD = 480.0
-PORTRAIT = False
-UI = 1.0
+
 canvas = None
 ctx = None
 _board_cache = None
@@ -1095,6 +1183,7 @@ MENU_SLOTS = []          # (x, y, w, h, level)
 BTN_PLAY = (0, 0, 0, 0)
 BTN_SETTINGS = (0, 0, 0, 0)
 BTN_TWO = (0, 0, 0, 0)
+BTN_ROOM = (0, 0, 0, 0)
 SET_ROWS = []            # (key, x, y, w, h, value)
 PROMO_RECTS = []         # (piece, x, y, w, h)
 
@@ -1163,20 +1252,6 @@ def _theme():
     return THEMES[max(0, min(len(THEMES) - 1, theme))]
 
 
-def _xy(sq):
-    """Board square index to canvas x, y of its top-left corner."""
-    f, r = _filerank(sq)
-    return BX + f * CELL, BY + r * CELL
-
-
-def _sq_at(x, y):
-    f = int((x - BX) // CELL)
-    r = int((y - BY) // CELL)
-    if 0 <= f < 8 and 0 <= r < 8:
-        return r * 8 + f
-    return -1
-
-
 def _hit(rect, x, y):
     rx, ry, rw, rh = rect
     return rx <= x <= rx + rw and ry <= y <= ry + rh
@@ -1190,8 +1265,8 @@ def _hit(rect, x, y):
 
 def _paint_board():
     global _board_cache, _board_key
-    key = (int(W), int(H), round(CELL, 2), round(BX, 2), round(BY, 2),
-           theme, dpr, PORTRAIT)
+    key = (int(W), int(H), round(BOARD, 2), round(BX, 2), round(BY, 2),
+           theme, dpr, PORTRAIT, PERSP)
     if _board_cache is not None and _board_key == key:
         return _board_cache
 
@@ -1203,14 +1278,14 @@ def _paint_board():
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
 
     th = _theme()
-    # the table the board sits on
+    # the table
     grd = g.createLinearGradient(0, 0, W, H)
     grd.addColorStop(0, th["board"])
     grd.addColorStop(1, "#2a1b10")
     g.fillStyle = grd
     g.fillRect(0, 0, W, H)
 
-    # wood grain, faint
+    # wood grain
     g.globalAlpha = 0.06
     g.strokeStyle = "#000000"
     for i in range(0, int(W + H), 26):
@@ -1221,38 +1296,73 @@ def _paint_board():
         g.stroke()
     g.globalAlpha = 1.0
 
-    # a soft vignette, so the table feels lit from the middle
+    # the frame, drawn as the same tilted slab
+    pad = BOARD * 0.030
+    y0, y1 = _BAND_Y[0], _BAND_Y[-1]
+    w0, w1 = _BAND_W[0] + pad, _BAND_W[-1] + pad
+    cx = BX + BOARD / 2.0
+    g.beginPath()
+    g.moveTo(cx - w0, y0 - pad * 0.8)
+    g.lineTo(cx + w0, y0 - pad * 0.8)
+    g.lineTo(cx + w1, y1 + pad)
+    g.lineTo(cx - w1, y1 + pad)
+    g.closePath()
+    g.fillStyle = th["edge"]
+    g.fill()
+    g.strokeStyle = "rgba(255,240,215,0.20)"
+    g.lineWidth = 1.2
+    g.stroke()
+
+    # the squares, each one a quad so they follow the tilt
+    for r in range(8):
+        for f in range(8):
+            sq = r * 8 + f
+            pts = _quad(sq)
+            g.beginPath()
+            g.moveTo(pts[0][0], pts[0][1])
+            for pt in pts[1:]:
+                g.lineTo(pt[0], pt[1])
+            g.closePath()
+            g.fillStyle = th["light"] if (r + f) % 2 == 0 else th["dark"]
+            g.fill()
+
+    # a soft sheen across the surface, as if light falls from the front left
+    sh = g.createLinearGradient(cx - w1, y0, cx + w1, y1)
+    sh.addColorStop(0, "rgba(255,255,255,0.10)")
+    sh.addColorStop(0.45, "rgba(255,255,255,0.02)")
+    sh.addColorStop(1, "rgba(0,0,0,0.16)")
+    g.beginPath()
+    g.moveTo(cx - w0, y0)
+    g.lineTo(cx + w0, y0)
+    g.lineTo(cx + w1, y1)
+    g.lineTo(cx - w1, y1)
+    g.closePath()
+    g.fillStyle = sh
+    g.fill()
+
+    # file letters and rank numbers, on the tilted frame
+    g.fillStyle = "#f0e6d6"
+    g.textAlign = "center"
+    g.textBaseline = "middle"
+    for f in range(8):
+        sq = 7 * 8 + f
+        pts = _quad(sq)
+        g.font = "%dpx %s" % (max(8, int((pts[3][1] - pts[0][1]) * 0.26)), FONT)
+        g.fillText("abcdefgh"[f].upper(), (pts[3][0] + pts[2][0]) / 2,
+                   pts[3][1] + pad * 0.55)
+    for r in range(8):
+        sq = r * 8
+        pts = _quad(sq)
+        g.font = "%dpx %s" % (max(8, int((pts[3][1] - pts[0][1]) * 0.30)), FONT)
+        g.fillText(str(8 - r), pts[0][0] - pad * 0.5, (pts[0][1] + pts[3][1]) / 2)
+
+    # a vignette
     vg = g.createRadialGradient(W / 2, H / 2, min(W, H) * 0.25,
                                 W / 2, H / 2, max(W, H) * 0.72)
     vg.addColorStop(0, "rgba(0,0,0,0)")
     vg.addColorStop(1, "rgba(0,0,0,0.55)")
     g.fillStyle = vg
     g.fillRect(0, 0, W, H)
-
-    # the frame around the squares
-    pad = CELL * 0.22
-    g.fillStyle = th["edge"]
-    g.fillRect(BX - pad, BY - pad, BOARD + pad * 2, BOARD + pad * 2)
-
-    g.strokeStyle = "rgba(255,240,215,0.18)"
-    g.lineWidth = 1
-    g.strokeRect(BX - pad + 0.5, BY - pad + 0.5, BOARD + pad * 2 - 1, BOARD + pad * 2 - 1)
-
-    # squares
-    for r in range(8):
-        for f in range(8):
-            g.fillStyle = th["light"] if (r + f) % 2 == 0 else th["dark"]
-            g.fillRect(BX + f * CELL, BY + r * CELL, CELL + 0.5, CELL + 0.5)
-
-    # file letters and rank numbers, inside the frame
-    g.font = "%dpx %s" % (max(8, int(CELL * 0.22)), FONT)
-    g.fillStyle = "#f0e6d6"
-    g.textAlign = "center"
-    g.textBaseline = "middle"
-    for f in range(8):
-        g.fillText("abcdefgh"[f].upper(), BX + f * CELL + CELL / 2, BY + BOARD + pad * 0.55)
-    for r in range(8):
-        g.fillText(str(8 - r), BX - pad * 0.5, BY + r * CELL + CELL / 2)
 
     _board_cache = c
     _board_key = key
@@ -1268,7 +1378,7 @@ def _side_buttons():
     global BTN_UNDO, BTN_HINT, BTN_MENU, BTN_RESTART
     s = 40.0 * UI
     if PORTRAIT:
-        y = BY + BOARD + CELL * 0.55
+        y = BY + BH + CELL * 0.55
         BTN_MENU = (BX, y, s, s)
         BTN_RESTART = (BX + s + 8 * UI, y, s, s)
         BTN_UNDO = (BX + BOARD - s, y, s, s)
@@ -1277,8 +1387,8 @@ def _side_buttons():
         x = BX + BOARD + 14 * UI
         BTN_MENU = (x, BY, s, s)
         BTN_RESTART = (x, BY + s + 8 * UI, s, s)
-        BTN_HINT = (x, BY + BOARD - s * 2 - 8 * UI, s, s)
-        BTN_UNDO = (x, BY + BOARD - s, s, s)
+        BTN_HINT = (x, BY + BH - s * 2 - 8 * UI, s, s)
+        BTN_UNDO = (x, BY + BH - s, s, s)
 
 
 def _btn(rect, icon, on):
@@ -1294,106 +1404,113 @@ def _level_name():
             4: "HARD LEVEL", 5: "EXPERT LEVEL"}.get(level, "MASTER LEVEL")
 
 
+def _fill_quad(pts, colour, alpha=1.0):
+    ctx.globalAlpha = alpha
+    ctx.beginPath()
+    ctx.moveTo(pts[0][0], pts[0][1])
+    for pt in pts[1:]:
+        ctx.lineTo(pt[0], pt[1])
+    ctx.closePath()
+    ctx.fillStyle = colour
+    ctx.fill()
+    ctx.globalAlpha = 1.0
+
+
+def _stroke_quad(pts, colour, width):
+    ctx.beginPath()
+    ctx.moveTo(pts[0][0], pts[0][1])
+    for pt in pts[1:]:
+        ctx.lineTo(pt[0], pt[1])
+    ctx.closePath()
+    ctx.strokeStyle = colour
+    ctx.lineWidth = width
+    ctx.stroke()
+
+
 def draw_play():
     _side_buttons()
     th = _theme()
     ctx.drawImage(_paint_board(), 0, 0, W, H)
 
-    # the last move, and the square the player has picked
-    # where the last move went: a soft blue wash
+    # the last move: a soft blue wash
     if last_move:
         for sq_i in last_move:
-            x, y = _xy(sq_i)
-            ctx.globalAlpha = 0.28
-            ctx.fillStyle = th["last"]
-            ctx.fillRect(x, y, CELL, CELL)
-            ctx.globalAlpha = 1.0
+            _fill_quad(_quad(sq_i), th["last"], 0.28)
 
-    # the piece you picked: a green ring, not a green square, so the piece
-    # and the square underneath both stay readable
+    # the piece you picked: a green ring, so the piece stays readable
     if selected >= 0:
-        x, y = _xy(selected)
-        ctx.globalAlpha = 0.22
-        ctx.fillStyle = th["sel"]
-        ctx.fillRect(x, y, CELL, CELL)
-        ctx.globalAlpha = 1.0
-        ctx.strokeStyle = th["sel"]
-        ctx.lineWidth = max(2.5, CELL * 0.075)
-        ctx.strokeRect(x + 2, y + 2, CELL - 4, CELL - 4)
+        pts = _quad(selected)
+        _fill_quad(pts, th["sel"], 0.20)
+        _stroke_quad(pts, th["sel"], max(2.5, CELL * 0.075))
 
-    # king in check gets a red wash
+    # king in check
     if not result and in_check(board, turn):
         k = king_square(board, turn)
         if k >= 0:
-            x, y = _xy(k)
-            ctx.globalAlpha = 0.45
-            ctx.fillStyle = "#e8453c"
-            ctx.fillRect(x, y, CELL, CELL)
-            ctx.globalAlpha = 1.0
+            _fill_quad(_quad(k), "#e8453c", 0.45)
 
     # where the selected piece may go
     for mv in legal_for_selected:
-        x, y = _xy(mv[1])
-        cx, cy = x + CELL / 2, y + CELL / 2
-        if board[mv[1]] != "." or (board[selected].lower() == "p" and mv[1] == ep_square):
+        pts = _quad(mv[1])
+        cx = (pts[0][0] + pts[2][0]) / 2.0
+        cy = (pts[0][1] + pts[2][1]) / 2.0
+        rad = (pts[3][1] - pts[0][1]) * 0.5
+        capture = board[mv[1]] != "." or (board[selected].lower() == "p"
+                                          and mv[1] == ep_square)
+        if capture:
             ctx.strokeStyle = "rgba(40,170,80,0.95)"
-            ctx.lineWidth = max(2.0, CELL * 0.07)
+            ctx.lineWidth = max(2.0, rad * 0.16)
             ctx.beginPath()
-            ctx.arc(cx, cy, CELL * 0.42, 0, 6.2832)
+            ctx.arc(cx, cy, rad * 0.82, 0, 6.2832)
             ctx.stroke()
         else:
             ctx.fillStyle = "rgba(40,170,80,0.85)"
             ctx.beginPath()
-            ctx.arc(cx, cy, CELL * 0.14, 0, 6.2832)
+            ctx.arc(cx, cy, rad * 0.28, 0, 6.2832)
             ctx.fill()
 
-    # the hint, when one was asked for
+    # the hint
     if hint_move:
         for sq_i in hint_move:
-            x, y = _xy(sq_i)
-            ctx.strokeStyle = "rgba(90,200,255,0.95)"
-            ctx.lineWidth = max(2.0, CELL * 0.08)
-            ctx.strokeRect(x + 2, y + 2, CELL - 4, CELL - 4)
+            _stroke_quad(_quad(sq_i), "rgba(90,200,255,0.95)", max(2.0, CELL * 0.07))
 
-    # the pieces
+    # the pieces, sized by how far away their rank is
     for i, p in enumerate(board):
         if p == ".":
             continue
-        x, y = _xy(i)
-        _draw_piece(p, x + CELL / 2, y + CELL / 2, CELL)
+        px, py, size = _piece_pos(i)
+        _draw_piece(p, px, py, size)
 
-    # captured pieces, along the top and bottom edge of the board
     _draw_captures()
 
-    # the strip under the board, always inside the canvas
-    strip_y = BY + BOARD + CELL * 0.55
-    text_y = min(strip_y, H - 11 * UI)
-    _txt(_level_name(), BX + CELL * 0.2, text_y,
-         max(9, 12 * UI), "#efe4d4", align="left", weight="700")
+    # the strip under the board
+    strip_y = _BAND_Y[-1] + max(16.0, CELL * 0.42)
+    text_y = min(strip_y, H - max(12.0, 11 * UI))
+    _txt(_level_name(), BX + 4, text_y, max(9, 12 * UI), "#efe4d4",
+         align="left", weight="700")
     turn_no = max(1, (len(move_log) // 2) + 1)
     who = "White" if turn == "w" else "Black"
     _txt("%d. %s's move" % (turn_no, who), BX + BOARD, text_y,
          max(9, 12 * UI), "#e8dcc8", align="right", weight="700")
 
-    # the buttons
     _btn(BTN_MENU, _icon_menu, False)
     _btn(BTN_RESTART, _icon_restart, False)
-    _btn(BTN_HINT, _icon_bulb, hint_move is not None)
+    if players_mode != "online":
+        _btn(BTN_HINT, _icon_bulb, hint_move is not None)
     _btn(BTN_UNDO, _icon_undo, False)
 
-    # a result, when the game is over
     if result:
-        cx, cy = BX + BOARD / 2, BY + BOARD / 2
-        _rr(cx - BOARD * 0.34, cy - BOARD * 0.16, BOARD * 0.68, BOARD * 0.32,
-            BOARD * 0.03, fill="rgba(10,8,6,0.88)", stroke="rgba(255,235,210,0.35)", lw=1.5)
-        _txt(result_text.split(" - ")[0], cx, cy - BOARD * 0.05,
-             max(13, BOARD * 0.055), "#ffffff", weight="800")
-        _txt(result_text.split(" - ")[-1], cx, cy + BOARD * 0.03,
-             max(10, BOARD * 0.036), "#cbbba6")
-        _txt("Tap to play again", cx, cy + BOARD * 0.11,
-             max(9, BOARD * 0.030), "#8fa3c0")
+        cx, cy = BX + BOARD / 2, BY + BH / 2
+        _rr(cx - BOARD * 0.36, cy - BOARD * 0.15, BOARD * 0.72, BOARD * 0.30,
+            BOARD * 0.03, fill="rgba(10,8,6,0.90)",
+            stroke="rgba(255,235,210,0.35)", lw=1.5)
+        _txt(result_text.split(" - ")[0], cx, cy - BOARD * 0.045,
+             max(13, BOARD * 0.050), "#ffffff", weight="800")
+        _txt(result_text.split(" - ")[-1], cx, cy + BOARD * 0.030,
+             max(10, BOARD * 0.034), "#cbbba6")
+        _txt("Tap to play again", cx, cy + BOARD * 0.095,
+             max(9, BOARD * 0.028), "#8fa3c0")
 
-    # the promotion picker
     if pending_promotion:
         _draw_promotion()
 
@@ -1408,10 +1525,10 @@ def _draw_captures():
     gap = s * 0.82
     if captured_by_white:
         for i, p in enumerate(captured_by_white[-8:]):
-            _draw_piece(p.lower(), BX + s * 0.5 + i * gap, BY - CELL * 0.26, s)
+            _draw_piece(p.lower(), BX + s * 0.5 + i * gap, _BAND_Y[0] - s * 0.55, s)
     if captured_by_black:
         for i, p in enumerate(captured_by_black[-8:]):
-            _draw_piece(p.upper(), BX + s * 0.5 + i * gap, BY + BOARD + CELL * 0.26, s)
+            _draw_piece(p.upper(), BX + s * 0.5 + i * gap, _BAND_Y[-1] + s * 0.55, s)
 
 
 def _draw_promotion():
@@ -1465,103 +1582,102 @@ def _slot(x, y, w, h, label, locked, selected_slot, sub=""):
 
 
 def draw_menu():
-    global MENU_SLOTS, BTN_PLAY, BTN_SETTINGS, BTN_TWO, BTN_BACK
+    global MENU_SLOTS, BTN_PLAY, BTN_SETTINGS, BTN_TWO, BTN_ROOM
     _backdrop()
     MENU_SLOTS = []
 
-    pad = W * 0.05
-    # header
-    head_h = H * 0.10
-    _rr(pad, H * 0.035, W - pad * 2, head_h, 6, fill="rgba(24,16,11,0.82)")
-    _txt("CHESS", W / 2, H * 0.035 + head_h / 2, min(head_h * 0.52, W * 0.09),
-         "#fdf7ec", weight="600", font=SERIF)
+    pad = W * 0.055
+    head_h = max(52.0, H * 0.10)
+    _rr(pad, H * 0.035, W - pad * 2, head_h, 8, fill="rgba(22,15,10,0.85)")
+    _txt("CHESS", W / 2, H * 0.035 + head_h / 2,
+         min(head_h * 0.50, W * 0.085), "#fdf7ec", weight="600", font=SERIF)
 
-    # the coin count, top right
-    cw = W * 0.16
-    _rr(W - pad - cw, H * 0.035, cw, head_h * 0.62, 6, fill="rgba(24,16,11,0.9)")
-    ctx.beginPath()
-    ctx.arc(W - pad - cw + cw * 0.22, H * 0.035 + head_h * 0.31, cw * 0.13, 0, 6.2832)
-    ctx.fillStyle = "#f5c518"
-    ctx.fill()
-    _txt("0 GP", W - pad - cw * 0.38, H * 0.035 + head_h * 0.31,
-         min(head_h * 0.34, cw * 0.22), "#ffffff", weight="700")
+    # every level is open: there is nothing to unlock
+    row_y = H * 0.035 + head_h + max(26.0, H * 0.06)
+    row_h = min(H * 0.17, W * 0.20)
+    _txt("CHOOSE A LEVEL", pad + W * 0.02, row_y - max(12.0, H * 0.026),
+         max(9, H * 0.021), "#c9b79f", align="left", weight="700")
 
-    # a label over the level row
-    row_y = H * 0.035 + head_h + H * 0.075
-    _txt("CHOOSE A LEVEL", pad + W * 0.02, row_y - H * 0.028,
-         max(9, H * 0.022), "#c9b79f", align="left", weight="700")
-    row_h = H * 0.19
-    cards = [("1", 1, "BEGINNER"), ("2", 2, "EASY"), ("3", 3, "MEDIUM")]
-    locked = [("4", 4), ("5", 5), ("6", 6), ("7", 7)]
-    n = len(cards) + len(locked) + 1
-    gap = W * 0.012
-    cw2 = (W - pad * 2 - gap * (n - 1)) / n
+    levels = [(1, "BEGINNER"), (2, "EASY"), (3, "MEDIUM"),
+              (4, "HARD"), (5, "EXPERT")]
+    narrow = W < 460
+    n = 3 if narrow else len(levels) + 1
+    gap = W * 0.014
+    cw = (W - pad * 2 - gap * (n - 1)) / n
+    row_h = min(row_h, cw * 1.15)
     x = pad
-    for label, lvl, sub in cards:
-        _slot(x, row_y, cw2, row_h, label, False, lvl, sub)
-        MENU_SLOTS.append((x, row_y, cw2, row_h, lvl))
-        x += cw2 + gap
-    for label, lvl in locked:
-        _slot(x, row_y, cw2, row_h, label, True, lvl)
-        x += cw2 + gap
-    # the two player card
-    _rr(x, row_y, cw2, row_h, 6, fill="rgba(24,16,11,0.9)", stroke="rgba(255,235,210,0.22)")
-    _icon_people(x + cw2 / 2, row_y + row_h * 0.36, row_h * 0.34)
-    _txt("TWO", x + cw2 / 2, row_y + row_h * 0.66, row_h * 0.15, "#efe7db")
-    _txt("PLAYERS", x + cw2 / 2, row_y + row_h * 0.84, row_h * 0.15, "#efe7db")
-    BTN_TWO = (x, row_y, cw2, row_h)
+    row = 0
+    for idx, (lvl, sub) in enumerate(levels):
+        if narrow and idx == 3:
+            row = 1
+            x = pad
+        if narrow and idx == 3:
+            row_y += row_h + gap
+        _rr(x, row_y, cw, row_h, 7, fill="rgba(38,26,17,0.92)",
+            stroke="rgba(255,235,210,0.20)", lw=1)
+        _txt(str(lvl), x + cw / 2, row_y + row_h * 0.42,
+             min(row_h * 0.42, cw * 0.5), "#fdf6ea", weight="800")
+        _txt(sub, x + cw / 2, row_y + row_h * 0.76,
+             min(row_h * 0.17, cw * 0.16), "#c8b7a1")
+        MENU_SLOTS.append((x, row_y, cw, row_h, lvl))
+        x += cw + gap
 
-    # the player's record, in the space between the cards and the strip
-    mid_y = row_y + row_h + H * 0.075
-    if mid_y + H * 0.13 < H - H * 0.34:
-        _rr(pad, mid_y, W - pad * 2, H * 0.115, 6,
-            fill="rgba(20,13,8,0.72)", stroke="rgba(255,235,210,0.12)")
+    # two players, on the same row as the last level
+    if x + cw > W - pad + 1:
+        row_y += row_h + gap
+        x = pad
+    _rr(x, row_y, cw, row_h, 7, fill="rgba(24,16,11,0.92)",
+        stroke="rgba(255,235,210,0.20)", lw=1)
+    _icon_people(x + cw / 2, row_y + row_h * 0.34, row_h * 0.30)
+    _txt("TWO", x + cw / 2, row_y + row_h * 0.66, row_h * 0.15, "#efe7db")
+    _txt("PLAYERS", x + cw / 2, row_y + row_h * 0.83, row_h * 0.15, "#efe7db")
+    BTN_TWO = (x, row_y, cw, row_h)
+    row_bottom = row_y + row_h
+
+    # the record sits just above the buttons, sized so nothing is clipped
+    by_top = H - max(58.0, H * 0.15)
+    strip_h = min(max(46.0, H * 0.10), by_top - row_bottom - 14.0)
+    if strip_h > 30:
+        mid_y = by_top - strip_h - max(12.0, H * 0.035)
+        _rr(pad, mid_y, W - pad * 2, strip_h, 7, fill="rgba(20,13,8,0.72)",
+            stroke="rgba(255,235,210,0.12)")
         cells = [("GAMES", str(stats.get("games", 0))),
                  ("WON", str(stats.get("wins", 0))),
                  ("DRAWN", str(stats.get("draws", 0))),
-                 ("BEST LEVEL", str(stats.get("best_level", 1)))]
+                 ("BEST", str(stats.get("best_level", 1)))]
         cwid = (W - pad * 2) / len(cells)
         for i, (label, val) in enumerate(cells):
             cx = pad + cwid * i + cwid / 2
-            _txt(val, cx, mid_y + H * 0.045, min(H * 0.042, cwid * 0.22),
-                 "#f7eddd", weight="800")
-            _txt(label, cx, mid_y + H * 0.086, max(8, H * 0.019), "#9d8d78", weight="700")
+            # the number and the word both have to fit the column
+            _txt(val, cx, mid_y + strip_h * 0.40,
+                 min(strip_h * 0.40, cwid * 0.30), "#f7eddd", weight="800")
+            _txt(label, cx, mid_y + strip_h * 0.76,
+                 min(strip_h * 0.20, cwid * 0.20), "#9d8d78", weight="700")
 
-    # premium strip, tucked just above the bottom bar
-    by_pre = H - H * 0.16
-    py = by_pre - H * 0.10 - H * 0.085
-    _rr(pad, py, W - pad * 2, H * 0.085, 6, fill="rgba(26,17,11,0.88)")
-    _icon_crown(pad + W * 0.035, py + H * 0.0425, H * 0.048)
-    _txt("Chess", pad + W * 0.075, py + H * 0.0425, H * 0.035, "#bdb3a6",
-         align="left", weight="600", font=SERIF)
-    _txt("PREMIUM", pad + W * 0.145, py + H * 0.0425, H * 0.035, "#f5c518",
-         align="left", weight="800", font=SERIF)
-    _txt("Unlock All Features", W * 0.55, py + H * 0.0425, H * 0.03, "#ded4c6")
+    # the bottom row: PLAY, ROOM, SETTINGS
+    by = H - max(58.0, H * 0.15)
+    bh = max(44.0, H * 0.095)
+    gap2 = W * 0.016
+    pw = (W - pad * 2 - gap2 * 2) * 0.52
+    rw = (W - pad * 2 - gap2 * 2) * 0.24
+    sw = W - pad * 2 - gap2 * 2 - pw - rw
 
-    # the bottom bar: share, PLAY, SETTINGS
-    by = H - H * 0.16
-    bh = H * 0.095
-    share_w = W * 0.10
-    _rr(pad, by, share_w, bh, 6, fill="#a01b12")
-    _icon_share(pad + share_w / 2, by + bh / 2, bh * 0.46)
-    pw = W * 0.52
-    _rr(pad + share_w + gap, by, pw, bh, 6, fill="rgba(22,14,9,0.92)",
+    _rr(pad, by, pw, bh, 7, fill="rgba(22,14,9,0.94)",
         stroke="rgba(255,235,210,0.18)")
-    _txt("PLAY", pad + share_w + gap + pw / 2, by + bh / 2, bh * 0.46, "#fdf7ec", weight="600")
-    BTN_PLAY = (pad + share_w + gap, by, pw, bh)
-    sw = W - pad * 2 - share_w - gap - pw - gap
-    _rr(pad + share_w + gap + pw + gap, by, sw, bh, 6, fill="rgba(58,40,24,0.92)",
-        stroke="rgba(255,235,210,0.16)")
-    _txt("SETTINGS", pad + share_w + gap + pw + gap + sw / 2, by + bh / 2,
-         min(bh * 0.30, sw * 0.16), "#efe4d6")
-    BTN_SETTINGS = (pad + share_w + gap + pw + gap, by, sw, bh)
+    _txt("PLAY", pad + pw / 2, by + bh / 2, min(bh * 0.44, pw * 0.18), "#fdf7ec", weight="700")
+    BTN_PLAY = (pad, by, pw, bh)
 
-    # the wild chess badge, above the bar on the right
-    bw2, bh2 = W * 0.26, H * 0.075
-    bx2, by2 = W - pad - bw2, by - H * 0.10
-    _rr(bx2, by2, bw2, bh2, 6, fill="#f5c518")
-    _icon_lock(bx2 + bw2 * 0.16, by2 + bh2 / 2, bh2 * 0.44, "#1a1206")
-    _txt("WILD CHESS", bx2 + bw2 * 0.58, by2 + bh2 / 2, bh2 * 0.28, "#1a1206", weight="800")
+    rx = pad + pw + gap2
+    _rr(rx, by, rw, bh, 7, fill="rgba(38,26,17,0.94)",
+        stroke="rgba(255,235,210,0.18)")
+    _txt("ROOM", rx + rw / 2, by + bh / 2, min(bh * 0.34, rw * 0.24), "#efe4d6", weight="700")
+    BTN_ROOM = (rx, by, rw, bh)
+
+    sx = rx + rw + gap2
+    _rr(sx, by, sw, bh, 7, fill="rgba(58,40,24,0.94)",
+        stroke="rgba(255,235,210,0.16)")
+    _txt("SETTINGS", sx + sw / 2, by + bh / 2, min(bh * 0.30, sw * 0.17), "#efe4d6")
+    BTN_SETTINGS = (sx, by, sw, bh)
 
 
 # ---------------------------------------------------------------------------
@@ -1594,12 +1710,10 @@ def draw_settings():
         SET_ROWS.append(("theme:%d" % i, x, H * 0.03, tw, thumb_h, i))
 
     rows = [
-        ("upgrade", "UPGRADE:", "Chess PREMIUM", None),
         ("view", "VIEW:", "HORIZ.", "VERT."),
         ("sounds", "SOUNDS:", "ON", "OFF"),
         ("side", "PLAY AS:", "WHITE", "BLACK"),
         ("helper", "HELPER:", "ON", "OFF"),
-        ("support", "SUPPORT:", "CONTACT US", None),
     ]
     y = H * 0.03 + thumb_h + H * 0.05
     rh = (H * 0.60) / len(rows)
@@ -1654,15 +1768,13 @@ def draw_settings():
         ctx.stroke()
         y += rh
 
-    # back and rate
-    by = H - H * 0.115
-    bh = H * 0.075
-    half = (W - pad * 2 - gap) / 2
-    _rr(pad, by, half, bh, 4, fill="rgba(20,13,8,0.94)")
-    _txt("BACK", pad + half / 2, by + bh / 2, bh * 0.36, "#f3ead9")
-    BTN_BACK = (pad, by, half, bh)
-    _rr(pad + half + gap, by, half, bh, 4, fill="rgba(74,52,26,0.94)")
-    _txt("RATE", pad + half + gap + half / 2, by + bh / 2, bh * 0.36, "#f3ead9")
+    # just the way back
+    by = H - max(56.0, H * 0.13)
+    bh = max(42.0, H * 0.085)
+    _rr(pad, by, W - pad * 2, bh, 6, fill="rgba(20,13,8,0.94)",
+        stroke="rgba(255,235,210,0.18)")
+    _txt("BACK", W / 2, by + bh / 2, bh * 0.36, "#f3ead9")
+    BTN_BACK = (pad, by, W - pad * 2, bh)
 
 
 # ---------------------------------------------------------------------------
@@ -1745,6 +1857,12 @@ def tap(x, y):
         if _hit(BTN_SETTINGS, x, y):
             mode = "settings"
             return
+        if _hit(BTN_ROOM, x, y):
+            try:
+                window.__chessOpenRoom()
+            except Exception:
+                pass
+            return
         return
 
     if mode == "settings":
@@ -1801,7 +1919,7 @@ def tap(x, y):
 
     if result:
         # tapping the result starts a fresh game
-        cx, cy = BX + BOARD / 2, BY + BOARD / 2
+        cx, cy = BX + BOARD / 2, BY + BH / 2
         if abs(x - cx) < BOARD * 0.4 and abs(y - cy) < BOARD * 0.2:
             start_game(players_mode, level, player_side if player_side != "alt" else "w")
         return
@@ -1912,6 +2030,8 @@ def selected_reset():
 
 def _ask_hint():
     global hint_move
+    if players_mode == "online":
+        return                     # no hints in a room, on either side
     if result or not _my_turn():
         return
     mv = best_move(turn, 3)
