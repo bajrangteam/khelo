@@ -574,12 +574,21 @@ export function squareAt(px, py) {
 
 /** Piece sets, the way a chess site offers a few. Each is a material recipe. */
 export const PIECE_SETS = [
-  { name: "Wood",    w: 0xd7b985, b: 0x3d2a1c, wr: 0.40, br: 0.32, wc: 0.28, bc: 0.55 },
-  { name: "Classic", w: 0xf0ead8, b: 0x22262b, wr: 0.34, br: 0.30, wc: 0.35, bc: 0.55 },
-  { name: "Marble",  w: 0xe8e9ec, b: 0x2b2f36, wr: 0.18, br: 0.16, wc: 0.80, bc: 0.85 },
-  { name: "Plastic", w: 0xf6f7f4, b: 0x1b1e22, wr: 0.52, br: 0.48, wc: 0.10, bc: 0.20 },
-  { name: "Gold",    w: 0xd9b44a, b: 0x4a3a22, wr: 0.26, br: 0.30, wc: 0.60, bc: 0.55 },
-  { name: "Slate",   w: 0xb9c2cc, b: 0x30363d, wr: 0.30, br: 0.26, wc: 0.45, bc: 0.60 },
+  // the eight that are built from the 3D models
+  { name: "Wood",     w: 0xd7b985, b: 0x3d2a1c, wr: 0.40, br: 0.32, wc: 0.28, bc: 0.55 },
+  { name: "Staunton", w: 0xefe6d2, b: 0x2a2119, wr: 0.36, br: 0.30, wc: 0.34, bc: 0.55 },
+  { name: "Marble",   w: 0xe8e9ec, b: 0x2b2f36, wr: 0.18, br: 0.16, wc: 0.80, bc: 0.85 },
+  { name: "Plastic",  w: 0xf6f7f4, b: 0x1b1e22, wr: 0.52, br: 0.48, wc: 0.10, bc: 0.20 },
+  { name: "Gold",     w: 0xd9b44a, b: 0x4a3a22, wr: 0.26, br: 0.30, wc: 0.60, bc: 0.55 },
+  { name: "Slate",    w: 0xb9c2cc, b: 0x30363d, wr: 0.30, br: 0.26, wc: 0.45, bc: 0.60 },
+  { name: "Ivory",    w: 0xf3e9d2, b: 0x6b3f2a, wr: 0.34, br: 0.34, wc: 0.40, bc: 0.50 },
+  { name: "Rosewood", w: 0xe6c9a8, b: 0x5a2320, wr: 0.38, br: 0.28, wc: 0.32, bc: 0.58 },
+  // the five flat ones use these colours for their 2D drawing
+  { name: "Solid",    w: 0xfdfaf2, b: 0x20242a, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
+  { name: "Outline",  w: 0xffffff, b: 0x111111, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
+  { name: "Bold",     w: 0xf8f4e6, b: 0x15181c, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
+  { name: "Mono",     w: 0xd8d8d8, b: 0x2a2a2a, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
+  { name: "Shadow",   w: 0xfdfaf2, b: 0x1a1d21, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
 ];
 
 let pieceSet = 0;

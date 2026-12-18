@@ -675,12 +675,27 @@ BOARDS = [
     {"name": "Sand",     "light": "#f2e8d5", "dark": "#b8a179", "frame": "#6b5a3e"},
 ]
 
-# Piece sets. These names must match PIECE_SETS in board3d.js.
-PIECE_SETS = ["Wood", "Classic", "Marble", "Plastic", "Gold", "Slate"]
-PIECE_SWATCH = [
-    ("#d7b985", "#3d2a1c"), ("#f0ead8", "#22262b"), ("#e8e9ec", "#2b2f36"),
-    ("#f6f7f4", "#1b1e22"), ("#d9b44a", "#4a3a22"), ("#b9c2cc", "#30363d"),
+# Piece sets. The 3D ones are material recipes for the real models; the 2D
+# ones are drawn flat. The order must match PIECE_SETS in board3d.js.
+PIECE_SETS = [
+    # --- three dimensional ---
+    {"name": "Wood",     "kind": "3d", "w": "#d7b985", "b": "#3d2a1c"},
+    {"name": "Staunton", "kind": "3d", "w": "#efe6d2", "b": "#2a2119"},
+    {"name": "Marble",   "kind": "3d", "w": "#e8e9ec", "b": "#2b2f36"},
+    {"name": "Plastic",  "kind": "3d", "w": "#f6f7f4", "b": "#1b1e22"},
+    {"name": "Gold",     "kind": "3d", "w": "#d9b44a", "b": "#4a3a22"},
+    {"name": "Slate",    "kind": "3d", "w": "#b9c2cc", "b": "#30363d"},
+    {"name": "Ivory",    "kind": "3d", "w": "#f3e9d2", "b": "#6b3f2a"},
+    {"name": "Rosewood", "kind": "3d", "w": "#e6c9a8", "b": "#5a2320"},
+    # --- flat ---
+    {"name": "Solid",    "kind": "2d", "w": "#fdfaf2", "b": "#20242a"},
+    {"name": "Outline",  "kind": "2d", "w": "#ffffff", "b": "#111111"},
+    {"name": "Bold",     "kind": "2d", "w": "#f8f4e6", "b": "#15181c"},
+    {"name": "Mono",     "kind": "2d", "w": "#d8d8d8", "b": "#2a2a2a"},
+    {"name": "Shadow",   "kind": "2d", "w": "#fdfaf2", "b": "#1a1d21"},
 ]
+
+PIECE_SWATCH = [(x["w"], x["b"]) for x in PIECE_SETS]
 
 # kept so older code that asks for a theme still works
 THEMES = [{"name": b["name"], "light": b["light"], "dark": b["dark"],
@@ -708,6 +723,7 @@ BTN_PLAY = (0, 0, 0, 0)
 BTN_SETTINGS = (0, 0, 0, 0)
 BTN_TWO = (0, 0, 0, 0)
 BTN_ROOM = (0, 0, 0, 0)
+BTN_EXIT = (0, 0, 0, 0)
 SET_ROWS = []            # (key, x, y, w, h, value)
 PROMO_RECTS = []         # (piece, x, y, w, h)
 
@@ -1458,23 +1474,14 @@ def _draw_2d_board():
             ctx.fillStyle = "rgba(40,170,80,0.85)"
             ctx.fill()
 
+    st = PIECE_SETS[max(0, min(len(PIECE_SETS) - 1, piece_style))]
     for i, p in enumerate(board):
         if p == ".":
             continue
         f, r = _filerank(i)
         cx = x0 + (f + 0.5) * cell
         cy = y0 + (r + 0.5) * cell
-        ctx.font = "%dpx serif" % int(cell * 0.82)
-        ctx.textAlign = "center"
-        ctx.textBaseline = "middle"
-        g = GLYPH.get(p, "?")
-        # a dark edge first, then the colour, so a pale piece still reads on a
-        # pale square
-        ctx.lineWidth = max(2.0, cell * 0.055)
-        ctx.strokeStyle = "#2b1d12" if p.isupper() else "#0d0f11"
-        ctx.strokeText(g, cx, cy)
-        ctx.fillStyle = "#fdfaf2" if p.isupper() else "#20242a"
-        ctx.fillText(g, cx, cy)
+        _flat_piece(p, cx, cy, cell, st)
 
     if coords_on:
         ctx.font = "600 %dpx %s" % (max(9, int(cell * 0.22)), FONT)
@@ -1487,6 +1494,49 @@ def _draw_2d_board():
             ctx.fillText(str(8 - r), x0 - cell * 0.16, y0 + (r + 0.5) * cell)
 
     return x0, y0, x0 + size, y0 + size
+
+
+def _flat_piece(p, cx, cy, cell, st):
+    """One flat piece, drawn in the style of the chosen set."""
+    white = p.isupper()
+    g = GLYPH.get(p, "?")
+    fill = st["w"] if white else st["b"]
+    edge = "#2b1d12" if white else "#0d0f11"
+    ctx.font = "%dpx serif" % int(cell * 0.82)
+    ctx.textAlign = "center"
+    ctx.textBaseline = "middle"
+    name = st["name"]
+
+    if name == "Outline":
+        ctx.lineWidth = max(2.2, cell * 0.06)
+        ctx.strokeStyle = fill
+        ctx.strokeText(g, cx, cy)
+        return
+    if name == "Mono":
+        ctx.lineWidth = max(1.6, cell * 0.04)
+        ctx.strokeStyle = "#ffffff" if white else "#000000"
+        ctx.strokeText(g, cx, cy)
+        ctx.fillStyle = fill
+        ctx.fillText(g, cx, cy)
+        return
+    if name == "Shadow":
+        ctx.save()
+        ctx.shadowColor = "rgba(0,0,0,0.45)"
+        ctx.shadowBlur = cell * 0.14
+        ctx.shadowOffsetY = cell * 0.05
+        ctx.fillStyle = fill
+        ctx.fillText(g, cx, cy)
+        ctx.restore()
+        ctx.lineWidth = max(1.6, cell * 0.04)
+        ctx.strokeStyle = edge
+        ctx.strokeText(g, cx, cy)
+        return
+    # Solid and Bold: an edge first, then the colour
+    ctx.lineWidth = max(2.0, cell * (0.075 if name == "Bold" else 0.05))
+    ctx.strokeStyle = edge
+    ctx.strokeText(g, cx, cy)
+    ctx.fillStyle = fill
+    ctx.fillText(g, cx, cy)
 
 
 def draw_play():
@@ -1657,102 +1707,103 @@ def _slot(x, y, w, h, label, locked, selected_slot, sub=""):
 
 
 def draw_menu():
-    global MENU_SLOTS, BTN_PLAY, BTN_SETTINGS, BTN_TWO, BTN_ROOM
+    global MENU_SLOTS, BTN_PLAY, BTN_SETTINGS, BTN_TWO, BTN_ROOM, BTN_EXIT
     _backdrop()
     MENU_SLOTS = []
 
-    pad = W * 0.055
-    head_h = max(52.0, H * 0.10)
-    _rr(pad, H * 0.035, W - pad * 2, head_h, 8, fill="rgba(22,15,10,0.85)")
-    _txt("CHESS", W / 2, H * 0.035 + head_h / 2,
-         min(head_h * 0.50, W * 0.085), "#fdf7ec", weight="600", font=SERIF)
+    pad = W * 0.06
+    cx = W / 2
 
-    # every level is open: there is nothing to unlock
-    row_y = H * 0.035 + head_h + max(26.0, H * 0.06)
-    row_h = min(H * 0.17, W * 0.20)
-    _txt("CHOOSE A LEVEL", pad + W * 0.02, row_y - max(12.0, H * 0.026),
-         max(9, H * 0.021), "#c9b79f", align="left", weight="700")
+    # --- the way out, and the title ---------------------------------------
+    ex = max(30.0, H * 0.055)
+    _rr(pad, H * 0.035, ex * 2.6, ex, ex * 0.36,
+        fill="rgba(20,14,9,0.80)", stroke="rgba(255,235,210,0.18)")
+    _txt("\u2190 GAMES", pad + ex * 1.3, H * 0.035 + ex / 2,
+         max(8, ex * 0.28), "#d9cbb6", weight="700")
+    BTN_EXIT = (pad, H * 0.035, ex * 2.6, ex)
 
-    levels = [(1, "BEGINNER"), (2, "EASY"), (3, "MEDIUM"),
-              (4, "HARD"), (5, "EXPERT")]
-    narrow = W < 460
-    n = 3 if narrow else len(levels) + 1
+    # on a phone the back button and the title would collide, so the title
+    # drops to its own line
+    narrow = W < 560
+    if narrow:
+        title_y = H * 0.035 + ex * 1.55
+        sub_y = title_y + ex * 0.55
+    else:
+        title_y = H * 0.035 + ex * 0.42
+        sub_y = H * 0.035 + ex * 1.02
+    _txt("CHESS", cx, title_y, min(ex * 0.78, W * 0.085),
+         "#fdf7ec", weight="600", font=SERIF)
+    _txt("a proper game, on a proper board", cx, sub_y,
+         max(8, ex * 0.24), "#b6a48d")
+
+    # --- the levels, as one clean row -------------------------------------
+    levels = [(1, "BEGINNER"), (2, "EASY"), (3, "MEDIUM"), (4, "HARD"), (5, "EXPERT")]
+    top = H * (0.255 if W < 560 else 0.215)
+    row_h = min(H * 0.135, W * 0.14)
     gap = W * 0.014
-    cw = (W - pad * 2 - gap * (n - 1)) / n
-    row_h = min(row_h, cw * 1.15)
-    x = pad
-    row = 0
-    for idx, (lvl, sub) in enumerate(levels):
-        if narrow and idx == 3:
-            row = 1
-            x = pad
-        if narrow and idx == 3:
-            row_y += row_h + gap
-        _rr(x, row_y, cw, row_h, 7, fill="rgba(38,26,17,0.92)",
-            stroke="rgba(255,235,210,0.20)", lw=1)
-        _txt(str(lvl), x + cw / 2, row_y + row_h * 0.42,
-             min(row_h * 0.42, cw * 0.5), "#fdf6ea", weight="800")
-        _txt(sub, x + cw / 2, row_y + row_h * 0.76,
-             min(row_h * 0.17, cw * 0.16), "#c8b7a1")
-        MENU_SLOTS.append((x, row_y, cw, row_h, lvl))
-        x += cw + gap
+    cw = (W - pad * 2 - gap * (len(levels) - 1)) / len(levels)
 
-    # two players, on the same row as the last level
-    if x + cw > W - pad + 1:
-        row_y += row_h + gap
-        x = pad
-    _rr(x, row_y, cw, row_h, 7, fill="rgba(24,16,11,0.92)",
-        stroke="rgba(255,235,210,0.20)", lw=1)
-    _icon_people(x + cw / 2, row_y + row_h * 0.34, row_h * 0.30)
-    _txt("TWO", x + cw / 2, row_y + row_h * 0.66, row_h * 0.15, "#efe7db")
-    _txt("PLAYERS", x + cw / 2, row_y + row_h * 0.83, row_h * 0.15, "#efe7db")
-    BTN_TWO = (x, row_y, cw, row_h)
-    row_bottom = row_y + row_h
+    _txt("PLAY THE COMPUTER", pad + W * 0.008, top - max(12.0, H * 0.024),
+         max(8, H * 0.018), "#9d8d78", align="left", weight="800")
 
-    # the record sits just above the buttons, sized so nothing is clipped
-    by_top = H - max(58.0, H * 0.15)
-    strip_h = min(max(46.0, H * 0.10), by_top - row_bottom - 14.0)
-    if strip_h > 30:
-        mid_y = by_top - strip_h - max(12.0, H * 0.035)
-        _rr(pad, mid_y, W - pad * 2, strip_h, 7, fill="rgba(20,13,8,0.72)",
-            stroke="rgba(255,235,210,0.12)")
-        cells = [("GAMES", str(stats.get("games", 0))),
-                 ("WON", str(stats.get("wins", 0))),
-                 ("DRAWN", str(stats.get("draws", 0))),
-                 ("BEST", str(stats.get("best_level", 1)))]
-        cwid = (W - pad * 2) / len(cells)
-        for i, (label, val) in enumerate(cells):
-            cx = pad + cwid * i + cwid / 2
-            # the number and the word both have to fit the column
-            _txt(val, cx, mid_y + strip_h * 0.40,
-                 min(strip_h * 0.40, cwid * 0.30), "#f7eddd", weight="800")
-            _txt(label, cx, mid_y + strip_h * 0.76,
-                 min(strip_h * 0.20, cwid * 0.20), "#9d8d78", weight="700")
+    for i, (lvl, label) in enumerate(levels):
+        x = pad + i * (cw + gap)
+        picked = (lvl == level)
+        _rr(x, top, cw, row_h, 8,
+            fill="rgba(48,33,21,0.94)" if picked else "rgba(30,21,14,0.92)",
+            stroke="#2fa84f" if picked else "rgba(255,235,210,0.18)",
+            lw=2.5 if picked else 1)
+        _txt(str(lvl), x + cw / 2, top + row_h * 0.40,
+             min(row_h * 0.40, cw * 0.44),
+             "#fdf6ea" if picked else "#d8c9b4", weight="800")
+        _txt(label, x + cw / 2, top + row_h * 0.76,
+             min(row_h * 0.155, cw * 0.20), "#9d8d78")
+        MENU_SLOTS.append((x, top, cw, row_h, lvl))
 
-    # the bottom row: PLAY, ROOM, SETTINGS
-    by = H - max(58.0, H * 0.15)
-    bh = max(44.0, H * 0.095)
-    gap2 = W * 0.016
-    pw = (W - pad * 2 - gap2 * 2) * 0.52
-    rw = (W - pad * 2 - gap2 * 2) * 0.24
-    sw = W - pad * 2 - gap2 * 2 - pw - rw
-
-    _rr(pad, by, pw, bh, 7, fill="rgba(22,14,9,0.94)",
+    # --- two players, on its own line -------------------------------------
+    ty = top + row_h + gap
+    th = max(38.0, H * 0.075)
+    _rr(pad, ty, W - pad * 2, th, 8, fill="rgba(26,18,12,0.92)",
         stroke="rgba(255,235,210,0.18)")
-    _txt("PLAY", pad + pw / 2, by + bh / 2, min(bh * 0.44, pw * 0.18), "#fdf7ec", weight="700")
-    BTN_PLAY = (pad, by, pw, bh)
+    _icon_people(pad + th * 0.62, ty + th / 2, th * 0.30)
+    _txt("TWO PLAYERS", cx, ty + th / 2, min(th * 0.34, W * 0.030),
+         "#efe7db", weight="700")
+    BTN_TWO = (pad, ty, W - pad * 2, th)
 
-    rx = pad + pw + gap2
-    _rr(rx, by, rw, bh, 7, fill="rgba(38,26,17,0.94)",
-        stroke="rgba(255,235,210,0.18)")
-    _txt("ROOM", rx + rw / 2, by + bh / 2, min(bh * 0.34, rw * 0.24), "#efe4d6", weight="700")
-    BTN_ROOM = (rx, by, rw, bh)
+    # --- the record, quietly ----------------------------------------------
+    ry = ty + th + gap
+    cells = [("GAMES", str(stats.get("games", 0))), ("WON", str(stats.get("wins", 0))),
+             ("DRAWN", str(stats.get("draws", 0))), ("BEST", str(stats.get("best_level", 1)))]
+    cwid = (W - pad * 2) / len(cells)
+    for i, (label, val) in enumerate(cells):
+        ccx = pad + cwid * i + cwid / 2
+        _txt(val, ccx, ry + max(10.0, H * 0.022), min(H * 0.034, cwid * 0.20),
+             "#e8dcc8", weight="800")
+        _txt(label, ccx, ry + max(24.0, H * 0.050), max(7, H * 0.016),
+             "#8d7d68", weight="700")
 
-    sx = rx + rw + gap2
-    _rr(sx, by, sw, bh, 7, fill="rgba(58,40,24,0.94)",
+    # --- the buttons -------------------------------------------------------
+    by = H * 0.695
+    bh = max(46.0, H * 0.105)
+    half = (W - pad * 2 - gap) * 0.5
+
+    _rr(pad, by, W - pad * 2, bh, 8, fill="#2fa84f")
+    _txt("PLAY", cx, by + bh / 2, min(bh * 0.44, W * 0.045), "#ffffff", weight="800")
+    BTN_PLAY = (pad, by, W - pad * 2, bh)
+
+    sy = by + bh + gap
+    sh = max(36.0, H * 0.078)
+    _rr(pad, sy, half, sh, 7, fill="rgba(44,30,19,0.94)",
         stroke="rgba(255,235,210,0.16)")
-    _txt("SETTINGS", sx + sw / 2, by + bh / 2, min(bh * 0.30, sw * 0.17), "#efe4d6")
-    BTN_SETTINGS = (sx, by, sw, bh)
+    _txt("ROOM", pad + half / 2, sy + sh / 2, min(sh * 0.34, half * 0.14),
+         "#efe4d6", weight="700")
+    BTN_ROOM = (pad, sy, half, sh)
+
+    _rr(pad + half + gap, sy, half, sh, 7, fill="rgba(30,21,14,0.94)",
+        stroke="rgba(255,235,210,0.16)")
+    _txt("SETTINGS", pad + half + gap + half / 2, sy + sh / 2,
+         min(sh * 0.30, half * 0.13), "#efe4d6", weight="700")
+    BTN_SETTINGS = (pad + half + gap, sy, half, sh)
 
 
 # ---------------------------------------------------------------------------
@@ -1813,35 +1864,39 @@ def draw_settings():
             SET_ROWS.append(("board:%d" % i, x, y, cw, ch, i))
 
     elif set_tab == "pieces":
-        cols = 3
-        gap = W * 0.016
+        # every set shows all six pieces, so you can see what you are picking
+        cols = 2
+        gap = W * 0.018
         cw = (W - pad * 2 - gap * (cols - 1)) / cols
-        ch = min(cw * 0.62, (H * 0.50) / 2.2)
-        for i, name in enumerate(PIECE_SETS):
+        rows = (len(PIECE_SETS) + cols - 1) // cols
+        # size the cards so every set fits between the tabs and BACK
+        avail = (H - max(56.0, H * 0.13)) - grid_y - max(8.0, H * 0.02)
+        ch = min(cw * 0.30, (avail - gap * 0.7 * (rows - 1)) / rows)
+        order = "rnbqkp"
+        for i, st in enumerate(PIECE_SETS):
             r, c = divmod(i, cols)
             x = pad + c * (cw + gap)
-            y = grid_y + r * (ch + gap)
-            if y + ch > H - max(60.0, H * 0.13):
+            y = grid_y + r * (ch + gap * 0.7)
+            if y + ch > H - max(56.0, H * 0.12):
                 break
-            _rr(x, y, cw, ch, 5, fill="rgba(28,20,14,0.85)",
-                stroke="rgba(255,235,210,0.18)")
-            # two dots, one for each side
-            wcol, bcol = PIECE_SWATCH[i]
-            rad = ch * 0.26
-            cy2 = y + ch * 0.42
-            for dx, col in ((-rad * 1.15, wcol), (rad * 1.15, bcol)):
-                ctx.beginPath()
-                ctx.arc(x + cw / 2 + dx, cy2, rad, 0, 6.2832)
-                ctx.fillStyle = col
-                ctx.fill()
-                ctx.strokeStyle = "rgba(0,0,0,0.45)"
-                ctx.lineWidth = 1.5
-                ctx.stroke()
-            _txt(name, x + cw / 2, y + ch * 0.82, max(9, ch * 0.20),
-                 "#e8ddcc", weight="700")
+            _rr(x, y, cw, ch, 5, fill="rgba(26,19,13,0.86)",
+                stroke="rgba(255,235,210,0.16)")
+            # the six pieces in a row
+            gw = cw / 7.2
+            gx = x + gw * 0.55
+            for j, k in enumerate(order):
+                code = k.upper() if j < 3 else k.lower()
+                _flat_piece(code, gx + gw * (j + 0.5), y + ch * 0.42,
+                            ch * 0.86, st)
+            _txt(st["name"], x + cw * 0.03, y + ch * 0.82,
+                 max(8, ch * 0.24), "#e8ddcc", align="left", weight="700")
+            _txt("3D" if st["kind"] == "3d" else "2D",
+                 x + cw * 0.97, y + ch * 0.82, max(7, ch * 0.20),
+                 "#7f9a7f" if st["kind"] == "3d" else "#c9a06a",
+                 align="right", weight="800")
             if i == piece_style:
                 ctx.strokeStyle = "#2fa84f"
-                ctx.lineWidth = 3
+                ctx.lineWidth = 2.5
                 ctx.strokeRect(x + 1.5, y + 1.5, cw - 3, ch - 3)
             SET_ROWS.append(("piece:%d" % i, x, y, cw, ch, i))
 
@@ -1977,6 +2032,12 @@ def tap(x, y):
         if _hit(BTN_PLAY, x, y):
             start_game("ai", level, player_side if player_side != "alt" else "w")
             return
+        if _hit(BTN_EXIT, x, y):
+            try:
+                window.location.href = "../../"
+            except Exception:
+                pass
+            return
         if _hit(BTN_SETTINGS, x, y):
             mode = "settings"
             return
@@ -1996,7 +2057,9 @@ def tap(x, y):
                 elif key.startswith("board:"):
                     globals()["theme"] = int(key[6:])
                 elif key.startswith("piece:"):
-                    globals()["piece_style"] = int(key[6:])
+                    idx = int(key[6:])
+                    globals()["piece_style"] = idx
+                    globals()["view_2d"] = (PIECE_SETS[idx]["kind"] == "2d")
                 elif key == "view3d":
                     globals()["view_2d"] = not view_2d
                 elif key == "coords":
