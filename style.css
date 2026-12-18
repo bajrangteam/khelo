@@ -739,3 +739,19 @@ body {
   letter-spacing: 0.05em;
   font-variant-numeric: tabular-nums;
 }
+
+/* a long friend list stays a list, it does not run down the page */
+#friend-list {
+  max-height: 340px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+}
+
+#mail-list { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+
+#friend-list::-webkit-scrollbar, #mail-list::-webkit-scrollbar { width: 6px; }
+#friend-list::-webkit-scrollbar-thumb, #mail-list::-webkit-scrollbar-thumb {
+  background: rgba(140, 180, 255, 0.28);
+  border-radius: 999px;
+}
