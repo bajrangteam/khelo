@@ -73,6 +73,8 @@
             <p class="mp-note">Send this to your friends, then start.</p>
             <div class="mp-sep"></div>
             <p id="mp-roominfo" class="mp-status">Connecting…</p>
+            <p class="mp-label">Rules</p>
+            <div id="mp-rules" class="mp-rules"></div>
             <div id="mp-list" class="mp-list"></div>
             <button id="mp-start" class="mp-btn mp-primary" type="button">Start the game</button>
             <button id="mp-leave" class="mp-btn mp-ghost" type="button">Leave room</button>
@@ -369,7 +371,7 @@
     // the board again
     var lastPush = 0, lastSnap = "", roundStarted = false;
     var snapshotFn = null, applyNetFn = null, netActionFn = null;
-    var modeFn = null, ruleModeFn = null;
+    var modeFn = null, ruleModeFn = null, setRuleModeFn = null;
     var setSeatsFn = null, setNetFn = null, startGameFn = null;
 
     async function mpLoad() {
@@ -390,8 +392,48 @@
       if (netActionFn) netActionFn(payload);
     };
 
+    // ---- the rule picker inside a room -----------------------------------
+    var RULE_PRESETS = [["classic", "Classic"], ["quick", "Quick"],
+                        ["master", "Master"], ["onekill", "One Kill"],
+                        ["plain", "Plain"], ["wild", "Wild"]];
+    var mpRule = "classic", rulesEl = null;
+
+    function buildRules() {
+      if (!rulesEl) return;
+      rulesEl.innerHTML = "";
+      RULE_PRESETS.forEach(function (pair) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "mp-rule";
+        b.textContent = pair[1];
+        b.dataset.mode = pair[0];
+        b.addEventListener("click", function () {
+          if (!mpHost) return;                 // only the host decides
+          mpRule = pair[0];
+          if (setRuleModeFn) setRuleModeFn(pair[0]);
+          paintRules();
+          mpLoad().then(function (M) { M.publishMeta({ rules: mpRule }); })
+                  .catch(function () {});
+        });
+        rulesEl.appendChild(b);
+      });
+      paintRules();
+    }
+
+    function paintRules() {
+      if (!rulesEl) return;
+      var kids = rulesEl.querySelectorAll(".mp-rule");
+      for (var i = 0; i < kids.length; i++) {
+        kids[i].classList.toggle("is-on", kids[i].dataset.mode === mpRule);
+        kids[i].disabled = !mpHost;
+      }
+    }
+
     function multiplayer() {
       var panel = document.getElementById("mp-panel");
+      rulesEl = document.getElementById("mp-rules");
+      mpRule = (ruleModeFn && ruleModeFn()) || "classic";
+      buildRules();
       var status = document.getElementById("mp-status");
       var code = document.getElementById("mp-code");
       var formEl = document.getElementById("mp-form");
@@ -535,6 +577,11 @@
 
           M.watchMeta(function (m) {
             if (!m) return;
+            if (m.rules && !mpHost && m.rules !== mpRule) {
+              mpRule = m.rules;
+              if (setRuleModeFn) setRuleModeFn(mpRule);
+              paintRules();
+            }
             if (m.seats) {
               if (!mpHost) mpSeats = m.seats;     // the host owns the seating
               if (m.seats[M.me()] !== undefined) mySeat = m.seats[M.me()];
@@ -608,6 +655,7 @@
       snapshotFn = pyodide.globals.get("snapshot");
       modeFn = pyodide.globals.get("get_mode");
       ruleModeFn = pyodide.globals.get("get_rule_mode");
+      setRuleModeFn = pyodide.globals.get("set_rule_mode");
       applyNetFn = pyodide.globals.get("apply_net");
       netActionFn = pyodide.globals.get("net_apply_action");
       setSeatsFn = pyodide.globals.get("set_seats");

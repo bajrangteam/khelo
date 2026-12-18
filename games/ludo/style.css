@@ -268,6 +268,42 @@ html.fs-on #game { border-radius: 10px; }
 .mp-who.is-host .who-tag { color: #ffb703; }
 
 /* the socket dropped - say so instead of looking frozen */
+.mp-label {
+  margin: 14px 0 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #6f82a8;
+}
+
+.mp-rules { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 4px; }
+
+.mp-rule {
+  flex: 0 0 auto;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(150, 180, 240, 0.24);
+  background: rgba(18, 28, 52, 0.8);
+  color: #9fb0d4;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: color .15s ease, border-color .15s ease, background .15s ease;
+}
+
+.mp-rule:hover:not(:disabled) { color: #eaf2ff; border-color: rgba(140, 190, 255, 0.45); }
+
+.mp-rule.is-on {
+  background: linear-gradient(150deg, rgba(110, 231, 255, 0.22), rgba(167, 139, 250, 0.22));
+  border-color: rgba(126, 227, 255, 0.65);
+  color: #ffffff;
+}
+
+.mp-rule:disabled { cursor: default; opacity: 0.55; }
+.mp-rule.is-on:disabled { opacity: 1; }
+
 .mp-net { position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
   z-index: 12; padding: 7px 14px; border-radius: 999px;
   background: rgba(255, 59, 92, 0.92); color: #fff;
