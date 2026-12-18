@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#241610">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="description" content="Khelo Chess - a full game of chess against the computer or a friend, with real rules, castling, en passant and promotion. Written in Python and played in your browser.">
+  <title>Khelo Chess</title>
+  <link rel="canonical" href="https://bajrangteam.github.io/khelo/games/chess/">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <link rel="icon" type="image/svg+xml" href="../../favicon.svg?v=7">
+  <link rel="shortcut icon" href="../../favicon-48.png">
+  <link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Khelo">
+  <meta property="og:title" content="Khelo Chess">
+  <meta property="og:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
+  <meta property="og:url" content="https://bajrangteam.github.io/khelo/games/chess/">
+  <meta property="og:locale" content="en_IN">
+  <meta property="og:image" content="https://bajrangteam.github.io/khelo/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Khelo Chess">
+  <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
+  <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
+  <link rel="stylesheet" href="style.css?v=7">
+</head>
+<body>
+  <main class="stage">
+    <div class="bar">
+      <a class="ctrl home" href="../../" title="All games" aria-label="All games">&#8962;</a>
+      <span class="grow"></span>
+      <div id="auth-slot" class="auth-slot"></div>
+      <button id="mute" class="ctrl" type="button" aria-pressed="false" title="Toggle sound" aria-label="Toggle sound">
+        <span id="mute-icon" aria-hidden="true">&#128266;</span>
+      </button>
+      <button id="mp-open" class="ctrl ctrl-text" type="button" title="Play with friends" aria-label="Play with friends">Room</button>
+      <button id="fs" class="ctrl" type="button" aria-pressed="false" title="Full screen" aria-label="Full screen">&#9974;</button>
+    </div>
+
+    <div class="screen">
+      <div id="mp-panel" class="mp-panel is-hidden">
+        <div class="mp-card">
+          <div id="mp-gate" class="is-hidden">
+            <h2>Sign in to play with friends</h2>
+            <p class="mp-note">Your account keeps your seat yours if the page reloads.</p>
+            <button id="mp-gate-signin" class="mp-btn mp-primary" type="button">Sign in with Google</button>
+            <button id="mp-gate-back" class="mp-btn mp-ghost" type="button">Back</button>
+            <p id="mp-gate-err" class="mp-status"></p>
+          </div>
+
+          <div id="mp-form">
+            <h2>Play with friends</h2>
+            <p class="mp-note">Everyone on the same code plays the same board.</p>
+            <p id="mp-you" class="mp-status"></p>
+            <button id="mp-create" class="mp-btn mp-primary" type="button">Create a room</button>
+            <div class="mp-row">
+              <input id="mp-code" class="mp-input" type="text" maxlength="5"
+                     placeholder="CODE" autocomplete="off" spellcheck="false">
+              <button id="mp-join" class="mp-btn" type="button">Join</button>
+            </div>
+            <button id="mp-close" class="mp-btn mp-ghost" type="button">Back</button>
+            <p id="mp-msg" class="mp-status"></p>
+          </div>
+
+          <div id="mp-room" class="is-hidden">
+            <h2>Room code</h2>
+            <div id="mp-roomcode" class="mp-code">-----</div>
+            <p class="mp-note">Send this to your friends, then start.</p>
+            <div class="mp-sep"></div>
+            <p id="mp-roominfo" class="mp-status">Connecting…</p>
+            <div id="mp-list" class="mp-list"></div>
+            <p class="mp-label">Invite a friend</p>
+            <div id="mp-friends" class="mp-friends"></div>
+            <button id="mp-start" class="mp-btn mp-primary" type="button">Start the game</button>
+            <button id="mp-leave" class="mp-btn mp-ghost" type="button">Leave room</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="mp-net" class="mp-net is-hidden">Reconnecting…</div>
+
+    <canvas id="game" width="900" height="560" aria-label="Khelo Chess"></canvas>
+  </main>
+
+  <div id="loader" class="loader">
+    <div class="loader-box">
+      <div class="loader-title">CHESS</div>
+      <div class="loader-bar"><i id="loader-fill"></i></div>
+      <div id="loader-text" class="loader-text">Waking up Python…</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
+      from "../../auth.js?v=7";
+
+    mountChip(document.getElementById("auth-slot"),
+              { link: "../../profile.html" });
+
+    window.recordGame = function (game, won) {
+      try { recordGame(game, !!won); } catch (e) {}
+    };
+    window.kheloSignedIn = () => signedIn();
+    window.kheloSignIn = () => signIn();
+    window.kheloUser = () => user();
+    window.kheloUsername = () => cachedUsername();
+
+    import("../../friends.js?v=7").then((F) => {
+      window.kheloFriends = F;
+      window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
+      let saved = "";
+      try { saved = localStorage.getItem("khelo_room") || ""; } catch (e) {}
+      F.setPresence(saved).catch(() => {});
+    }).catch(() => {});
+
+    // a small sound kit, so the game is not silent
+    let actx = null;
+    window.kheloChessSound = function (what) {
+      try {
+        if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = actx.currentTime;
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.connect(g); g.connect(actx.destination);
+        const table = { move: [420, 0.06], capture: [300, 0.09],
+                        end: [200, 0.28], hint: [660, 0.08], check: [520, 0.10] };
+        const [freq, dur] = table[what] || [400, 0.06];
+        o.type = "triangle";
+        o.frequency.setValueAtTime(freq, now);
+        o.frequency.exponentialRampToValueAtTime(Math.max(80, freq * 0.7), now + dur);
+        g.gain.setValueAtTime(0.12, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        o.start(now); o.stop(now + dur + 0.02);
+      } catch (e) {}
+    };
+  </script>
+
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+  <script>
+  (function () {
+    "use strict";
+
+    var canvas = document.getElementById("game");
+    var ctx = canvas.getContext("2d");
+    var loader = document.getElementById("loader");
+    var fill = document.getElementById("loader-fill");
+    var ltext = document.getElementById("loader-text");
+
+    var setSizeFn = null, setDprFn = null, update = null, draw = null;
+    var snapshotFn = null, applyNetFn = null, netActionFn = null;
+    var bootFn = null, setPusherFn = null, setNetFn = null, setThemeFn = null;
+    var getModeFn = null, tapFn = null, setSoundsFn = null, startOnlineFn = null;
+    var ready = false;
+
+    // ---- multiplayer state (same shape as the other games) ----------------
+    var mpModule = null, mpLive = false, mpHost = false, myName = "", mpNames = {};
+    var lastPush = 0, lastSnap = "", roundStarted = false;
+
+    function mpLoad() {
+      if (!mpModule) mpModule = import("./mp.js");
+      return mpModule;
+    }
+
+    function say(t) {
+      var el = document.getElementById("mp-msg");
+      if (el) el.textContent = t || "";
+      var r = document.getElementById("mp-roominfo");
+      if (r && t) r.textContent = t;
+    }
+
+    // ---- fit the canvas to the screen -----------------------------------
+    function fit() {
+      var dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      var cssW = canvas.clientWidth || window.innerWidth;
+      var cssH = canvas.clientHeight || window.innerHeight;
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+      if (setDprFn) setDprFn(dpr);
+      if (setSizeFn) setSizeFn(cssW, cssH);
+    }
+
+    window.addEventListener("resize", function () {
+      fit();
+      if (ready) draw();
+    });
+
+    // ---- boot ------------------------------------------------------------
+    async function boot() {
+      try {
+        ltext.textContent = "Loading Python…";
+        fill.style.width = "30%";
+        var pyodide = await loadPyodide({
+          indexURL: "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/"
+        });
+        fill.style.width = "55%";
+        ltext.textContent = "Reading the board…";
+        var source = await (await fetch("game.py")).text();
+        await pyodide.runPythonAsync(source);
+        fill.style.width = "85%";
+
+        setSizeFn = pyodide.globals.get("set_size");
+        setDprFn = pyodide.globals.get("set_dpr");
+        update = pyodide.globals.get("update");
+        draw = pyodide.globals.get("draw");
+        snapshotFn = pyodide.globals.get("snapshot");
+        applyNetFn = pyodide.globals.get("apply_net");
+        netActionFn = pyodide.globals.get("net_action");
+        bootFn = pyodide.globals.get("boot");
+        setPusherFn = pyodide.globals.get("set_pusher");
+        setNetFn = pyodide.globals.get("set_net");
+        setThemeFn = pyodide.globals.get("set_theme");
+        getModeFn = pyodide.globals.get("get_mode");
+        tapFn = pyodide.globals.get("tap");
+        setSoundsFn = pyodide.globals.get("set_sounds");
+        startOnlineFn = pyodide.globals.get("start_online");
+
+        pyodide.globals.get("set_canvas")(canvas, ctx);
+        bootFn();
+        fit();
+        ready = true;
+        fill.style.width = "100%";
+        loader.classList.add("is-hidden");
+
+        if (setPusherFn) setPusherFn(pushState);
+        window.__chessTap = function (x, y) { if (tapFn) tapFn(x, y); };
+        window.__chessSound = function (on) { if (setSoundsFn) setSoundsFn(on); };
+        window.__chessStartOnline = function (side) { if (startOnlineFn) startOnlineFn(side); };
+        window.__chessProbe = () => JSON.parse(pyodide.globals.get("snapshot")());
+        window.__chessLog = () => pyodide.globals.get("get_log")();
+        window.__chess = {
+          start: (vs, lvl) => pyodide.globals.get("start_game")(vs, lvl),
+          settings: () => pyodide.globals.get("to_settings")(),
+          menu: () => pyodide.globals.get("to_menu")(),
+          mode: () => getModeFn(),
+          probe: () => JSON.parse(pyodide.globals.get("snapshot")()),
+          log: () => pyodide.globals.get("get_log")()
+        };
+        // for the screenshot harness only
+        try {
+          var want = new URLSearchParams(location.search).get("shot");
+          if (want === "play") pyodide.globals.get("start_game")("ai", 1);
+          if (want === "settings") pyodide.globals.get("to_settings")();
+        } catch (e) {}
+        startLoop();
+      } catch (e) {
+        ltext.textContent = "Could not start: " + (e && e.message ? e.message : e);
+      }
+    }
+
+    // ---- the frame -------------------------------------------------------
+    var last = 0;
+    function frame(now) {
+      var dt = (now - last) / 1000;
+      last = now;
+      if (!(dt > 0)) dt = 0;
+      if (dt > 0.25) dt = 0.25;
+      try {
+        if (ready) {
+          update(dt);
+          draw();
+          if (mpLive && mpHost && roundStarted && now - lastPush > 110) {
+            pushState();
+          }
+        }
+      } catch (e) {}
+      requestAnimationFrame(frame);
+    }
+
+    function startLoop() {
+      last = performance.now();
+      requestAnimationFrame(frame);
+    }
+
+    // ---- input -----------------------------------------------------------
+    function point(ev) {
+      var r = canvas.getBoundingClientRect();
+      var x = (ev.clientX - r.left) * (canvas.width / r.width) /
+              Math.min(2.5, window.devicePixelRatio || 1);
+      var y = (ev.clientY - r.top) * (canvas.height / r.height) /
+              Math.min(2.5, window.devicePixelRatio || 1);
+      return [x, y];
+    }
+
+    canvas.addEventListener("pointerdown", function (ev) {
+      if (!ready) return;
+      ev.preventDefault();
+      var p = point(ev);
+      var tapFn = window.__chessTap;
+      if (tapFn) tapFn(p[0], p[1]);
+    }, { passive: false });
+
+    // ---- online rooms ----------------------------------------------------
+    function pushState() {
+      if (!mpLive || !mpHost || !snapshotFn) return;
+      lastPush = performance.now();
+      var s = snapshotFn();
+      if (s === lastSnap) return;
+      lastSnap = s;
+      mpLoad().then(function (M) { M.publishMeta({ snap: s }); }).catch(function () {});
+    }
+
+    async function begin(want) {
+      try {
+        var M = await mpLoad();
+        say("Connecting…");
+        var acc = (window.kheloUser && window.kheloUser()) || null;
+        myName = (window.kheloUsername && window.kheloUsername()) ||
+                 (acc && acc.displayName ? acc.displayName.split(" ")[0] : "") ||
+                 ("Player " + Math.floor(Math.random() * 90 + 10));
+        if (myName.length > 20) myName = myName.slice(0, 20);
+        mpNames[M.me()] = myName;
+
+        var room = await M.enter(want, myName);
+        document.getElementById("mp-roomcode").textContent = room;
+        try { localStorage.setItem("khelo_room", room); } catch (e) {}
+        if (window.kheloSetPresence) window.kheloSetPresence(room);
+        document.getElementById("mp-form").classList.add("is-hidden");
+        document.getElementById("mp-room").classList.remove("is-hidden");
+        mpLive = true;
+        mpHost = M.hosting();
+        paintFriends(room);
+
+        M.watchPlayers(function (list) {
+          list = (list || []).filter(function (p) { return p && p.id !== M.me(); });
+          mpNames = {};
+          list.forEach(function (p) { mpNames[p.id] = p.name; });
+          paintPeople(list);
+          if (setPresentFn) {
+            // not used by chess, but the room panel still lists people
+          }
+        });
+
+        M.watchMeta(function (m) {
+          if (!m) return;
+          if (m.snap && !mpHost && applyNetFn) {
+            applyNetFn(m.snap);
+            if (getModeFn && getModeFn() !== "play") {
+              // the host has started: drop the guest straight onto the board
+              document.getElementById("mp-panel").classList.add("is-hidden");
+              var startFn = window.__chessStartOnline;
+              if (startFn) startFn();
+            }
+          }
+          if (m.started) roundStarted = true;
+        });
+
+        M.watchActions(function (payload) {
+          if (!mpHost || !netActionFn) return;
+          try { netActionFn(payload); } catch (e) {}
+          pushState();
+        });
+      } catch (e) {
+        say(e && e.message ? e.message : "Could not open the room.");
+      }
+    }
+
+    function paintPeople(list) {
+      var box = document.getElementById("mp-list");
+      if (!box) return;
+      box.innerHTML = "";
+      var rows = [{ id: "me", name: myName, mine: true }].concat(list);
+      rows.forEach(function (p) {
+        var d = document.createElement("div");
+        d.className = "mp-who";
+        var b = document.createElement("span");
+        b.className = "mp-badge";
+        b.textContent = p.mine ? "YOU" : "P";
+        var n = document.createElement("span");
+        n.textContent = p.name || "Player";
+        d.appendChild(b); d.appendChild(n);
+        box.appendChild(d);
+      });
+      var info = document.getElementById("mp-roominfo");
+      if (info) {
+        info.textContent = rows.length + (rows.length === 1 ? " player here" : " players here") +
+                           (mpHost ? " · you are the host" : "");
+      }
+    }
+
+    async function paintFriends(room) {
+      var box = document.getElementById("mp-friends");
+      if (!box) return;
+      box.innerHTML = '<p class="mp-friend-note">Looking for friends…</p>';
+      var F = window.kheloFriends;
+      if (!F) {
+        box.innerHTML = '<p class="mp-friend-note">Friends need a sign-in.</p>';
+        return;
+      }
+      var list = [];
+      try { list = await F.listFriends(); } catch (e) {}
+      if (!list.length) {
+        box.innerHTML = '<p class="mp-friend-note">No friends yet. Add some on the Friends page.</p>';
+        return;
+      }
+      box.innerHTML = "";
+      list.forEach(function (f) {
+        var row = document.createElement("div");
+        row.className = "mp-friend";
+        var dot = document.createElement("span");
+        dot.className = "mp-friend-dot" + (f.online ? " on" : "");
+        var nm = document.createElement("span");
+        nm.className = "mp-friend-name";
+        nm.textContent = f.username;
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "mp-friend-btn";
+        b.textContent = "Invite";
+        b.addEventListener("click", async function () {
+          b.disabled = true; b.textContent = "…";
+          var r = await F.inviteToRoom(f.uid, room, myName || "");
+          b.textContent = r.ok ? "Sent" : "Failed";
+          if (!r.ok) b.disabled = false;
+        });
+        row.appendChild(dot); row.appendChild(nm); row.appendChild(b);
+        box.appendChild(row);
+      });
+    }
+
+    function showYou() {
+      var el = document.getElementById("mp-you");
+      if (!el) return;
+      var n = (window.kheloUsername && window.kheloUsername()) ||
+              (((window.kheloUser && window.kheloUser()) || {}).displayName || "");
+      el.textContent = n ? "Playing as " + n : "";
+    }
+
+    function showGate() {
+      document.getElementById("mp-form").classList.add("is-hidden");
+      document.getElementById("mp-room").classList.add("is-hidden");
+      document.getElementById("mp-gate").classList.remove("is-hidden");
+    }
+
+    // ---- wiring ----------------------------------------------------------
+    document.getElementById("mp-open").addEventListener("click", function () {
+      showYou();
+      document.getElementById("mp-panel").classList.remove("is-hidden");
+      if (!window.kheloSignedIn || !window.kheloSignedIn()) { showGate(); return; }
+      document.getElementById("mp-gate").classList.add("is-hidden");
+      document.getElementById("mp-form").classList.remove("is-hidden");
+      document.getElementById("mp-room").classList.add("is-hidden");
+    });
+
+    document.getElementById("mp-close").addEventListener("click", function () {
+      document.getElementById("mp-panel").classList.add("is-hidden");
+    });
+
+    document.getElementById("mp-gate-back").addEventListener("click", function () {
+      document.getElementById("mp-panel").classList.add("is-hidden");
+    });
+
+    document.getElementById("mp-gate-signin").addEventListener("click", async function () {
+      var b = this;
+      b.disabled = true; b.textContent = "Signing in…";
+      try {
+        await window.kheloSignIn();
+        document.getElementById("mp-gate").classList.add("is-hidden");
+        document.getElementById("mp-form").classList.remove("is-hidden");
+        showYou();
+      } catch (e) {
+        document.getElementById("mp-gate-err").textContent = e.message;
+      }
+      b.disabled = false; b.textContent = "Sign in with Google";
+    });
+
+    document.getElementById("mp-create").addEventListener("click", function () { begin("create"); });
+    document.getElementById("mp-join").addEventListener("click", function () {
+      var code = (document.getElementById("mp-code").value || "").trim().toUpperCase();
+      if (!code) { say("Type the code first."); return; }
+      begin(code);
+    });
+
+    document.getElementById("mp-start").addEventListener("click", async function () {
+      try {
+        var M = await mpLoad();
+        roundStarted = true;
+        M.publishMeta({ started: true });
+        document.getElementById("mp-panel").classList.add("is-hidden");
+        if (setNetFn) setNetFn(true, true, "w");
+        if (window.__chessStartOnline) window.__chessStartOnline("w");
+        pushState();
+      } catch (e) { say("Could not start."); }
+    });
+
+    document.getElementById("mp-leave").addEventListener("click", async function () {
+      try {
+        var M = await mpLoad();
+        await M.leave();
+      } catch (e) {}
+      mpLive = false; roundStarted = false; mpHost = false;
+      try { localStorage.removeItem("khelo_room"); } catch (e) {}
+      if (window.kheloSetPresence) window.kheloSetPresence("");
+      document.getElementById("mp-panel").classList.add("is-hidden");
+      document.getElementById("mp-room").classList.add("is-hidden");
+      document.getElementById("mp-form").classList.remove("is-hidden");
+    });
+
+    document.getElementById("mute").addEventListener("click", function () {
+      var on = this.getAttribute("aria-pressed") === "true";
+      this.setAttribute("aria-pressed", on ? "false" : "true");
+      document.getElementById("mute-icon").textContent = on ? "\uD83D\uDD0A" : "\uD83D\uDD07";
+      var fn = window.__chessSound;
+      if (fn) fn(!on);
+    });
+
+    document.getElementById("fs").addEventListener("click", function () {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(function () {});
+      } else {
+        document.exitFullscreen().catch(function () {});
+      }
+    });
+
+    // an invite from a friend lands here as ?room=CODE
+    (function () {
+      var want = "";
+      try { want = new URLSearchParams(location.search).get("room") || ""; } catch (e) {}
+      if (!want) return;
+      document.getElementById("mp-code").value = String(want).toUpperCase();
+      setTimeout(function () {
+        if (!(window.kheloSignedIn && window.kheloSignedIn())) return;
+        document.getElementById("mp-open").click();
+        setTimeout(function () { document.getElementById("mp-join").click(); }, 500);
+      }, 800);
+    })();
+
+    boot();
+  })();
+  </script>
+</body>
+</html>

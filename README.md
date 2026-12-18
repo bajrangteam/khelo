@@ -440,3 +440,13 @@ that stops loading because it imports a function the cached file does not have.
 **Bump that number everywhere, in every page and inside `friends.js`, whenever you
 change one of those files.** Two different specifiers for the same file (`auth.js` and `auth.js?v=5`) make the browser load it twice, as two separate modules with two separate ideas of who is signed in - which shows up as "Sign in first" on a page that is plainly signed in.
 
+## Khelo Chess
+
+`games/chess/` is a complete chess game written in Python and drawn on a canvas.
+
+- **Real rules** - castling, en passant, promotion (with a picker), check, checkmate, stalemate, the fifty move rule and insufficient material. The move generator matches the published perft numbers exactly (20 / 400 / 8902 / 197281), which is the standard way to prove a chess engine is correct.
+- **A computer that thinks** - alpha-beta search with piece-square tables. Level 1 is deliberately careless so a beginner can win; level 3 looks three moves ahead.
+- **Six board designs**, view options, sounds, a helper, and playing as white, black or alternately - all kept in localStorage.
+- **Rooms** exactly like Ludo: create or join with a code, invite friends from the list inside the room, and the host's board is published to everybody.
+
+`games/chess/test_chess.py` holds the checks: `python3 games/chess/test_chess.py`.

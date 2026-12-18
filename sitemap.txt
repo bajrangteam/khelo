@@ -1,4 +1,5 @@
 https://bajrangteam.github.io/khelo/
+https://bajrangteam.github.io/khelo/games/chess/
 https://bajrangteam.github.io/khelo/games/ludo/
 https://bajrangteam.github.io/khelo/games/battle/
 https://bajrangteam.github.io/khelo/games/puzzle/
