@@ -279,9 +279,22 @@
       if (!q) { err.textContent = "Type a username."; err.hidden = false; return; }
 
       $("find-btn").disabled = true;
-      const found = await findPlayer(q);
+      let found = null;
+      try {
+        found = await findPlayer(q);
+      } catch (e) {
+        $("find-btn").disabled = false;
+        err.textContent = e.message || "Could not search. Try again.";
+        err.hidden = false;
+        return;
+      }
       $("find-btn").disabled = false;
 
+      if (found && found.error) {          // a real problem, not an empty result
+        err.textContent = found.error;
+        err.hidden = false;
+        return;
+      }
       if (!found) {
         err.textContent = /^[0-9]+$/.test(q)
           ? "No player has that UID."

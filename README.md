@@ -421,7 +421,10 @@ requests/{uid}/{fromUid}     friend requests waiting for me
 sent/{uid}/{toUid}           requests I have sent
 invites/{uid}/{fromUid}      game invites waiting for me
 presence/{uid}               heartbeat and current room
+public/{uid}                 a small card (username, UID) anyone signed in may read
 ```
+
+The profile at `users/{uid}` stays private; a small `public/{uid}` card holds just the username and UID so that a search can show who you found.
 
 `database.rules.json` in the repo root covers all of it — paste it into
 Firebase, Realtime Database, Rules.

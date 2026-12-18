@@ -48,7 +48,7 @@ async function load() {
     dbMod = dbm;
     db = dbm.getDatabase(app);
   } catch (e) {
-    throw new Error("Could not reach Google sign-in. Check your internet " +
+    throw new Error("Could not reach the database. Check your internet " +
                     "connection and try again.");
   }
 }
@@ -120,6 +120,27 @@ export async function signOutUser() {
 
 // ---- the profile ---------------------------------------------------------
 
+function publicRef(uid) {
+  if (!db) return null;
+  return dbMod.ref(db, "public/" + (uid || (currentUser && currentUser.uid)));
+}
+
+/** Keep the public card in step with the private profile. */
+async function syncPublic() {
+  const r = publicRef();
+  if (!r || !currentUser) return;
+  try {
+    const p = await dbMod.get(dbMod.ref(db, "users/" + currentUser.uid));
+    const v = p.exists() ? p.val() : {};
+    await dbMod.update(r, {
+      username: v.username || v.name || "Player",
+      playerId: String(v.playerId || ""),
+      photo: v.photo || "",
+      at: Date.now()
+    });
+  } catch (e) {}
+}
+
 function profileRef() {
   if (!db || !currentUser) return null;
   return dbMod.ref(db, "users/" + currentUser.uid);
@@ -141,7 +162,11 @@ export async function ensurePlayerId() {
     const snap = await dbMod.get(dbMod.ref(db, "users/" + currentUser.uid + "/playerId"));
     if (snap.exists()) have = String(snap.val() || "");
   } catch (e) {}
-  if (have) return have;
+  if (have) {
+    // older accounts already have a number but no public card yet
+    try { await syncPublic(); } catch (e) {}
+    return have;
+  }
 
   for (let i = 0; i < 6; i++) {
     const n = String(Math.floor(10000000 + Math.random() * 90000000));
@@ -155,6 +180,7 @@ export async function ensurePlayerId() {
     }
     try {
       await dbMod.update(r, { playerId: n });
+      await syncPublic();
       return n;
     } catch (e) {
       return "";
@@ -174,6 +200,7 @@ export async function touchProfile() {
     });
   } catch (e) {}
   try { await ensurePlayerId(); } catch (e) {}
+  try { await syncPublic(); } catch (e) {}
 }
 
 export async function loadProfile() {
@@ -311,6 +338,7 @@ export async function setUsername(raw) {
   }
 
   rememberUsername(name);
+  await syncPublic();
   fire();
   return { ok: true, username: name };
 }
@@ -326,29 +354,46 @@ export async function getDb() {
 
 /** Look up a player by username, or by the number they were given. */
 export async function findPlayer(query) {
-  await load();
+  try {
+    await load();
+  } catch (e) {
+    return { error: e.message || "Could not reach the database." };
+  }
+  if (!db || !dbMod) return { error: "Not connected. Check your internet." };
   const raw = String(query || "").trim();
   if (!raw) return null;
 
   const isNumber = /^[0-9]{6,12}$/.test(raw);
   const path = isNumber ? "uids/" + raw : "usernames/" + raw.toLowerCase();
 
+  let uid = "";
   try {
     const snap = await dbMod.get(dbMod.ref(db, path));
-    if (!snap.exists()) return null;
-    const uid = snap.val();
-    const p = await dbMod.get(dbMod.ref(db, "users/" + uid));
-    const v = p.exists() ? p.val() : {};
-    return {
-      uid,
-      playerId: String(v.playerId || (isNumber ? raw : "")),
-      username: v.username || v.name || raw,
-      photo: v.photo || "",
-      name: v.name || ""
-    };
+    if (!snap.exists()) return null;          // genuinely nobody
+    uid = snap.val();
   } catch (e) {
-    return null;
+    const m = String((e && e.message) || e);
+    if (m.indexOf("PERMISSION_DENIED") >= 0) {
+      return { error: "The database refused the lookup. Update the rules " +
+                      "(Realtime Database -> Rules) and try again." };
+    }
+    return { error: "Lookup failed. " + m };
   }
+
+  // the profile itself is private, so read the small public card instead
+  let v = {};
+  try {
+    const p = await dbMod.get(dbMod.ref(db, "public/" + uid));
+    if (p.exists()) v = p.val() || {};
+  } catch (e) {}
+
+  return {
+    uid,
+    playerId: String(v.playerId || (isNumber ? raw : "")),
+    username: v.username || raw,
+    photo: v.photo || "",
+    name: v.username || ""
+  };
 }
 
 /** Kept for older callers: a username only. */

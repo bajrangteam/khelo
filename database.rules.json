@@ -106,6 +106,21 @@
         ".write": "auth != null && (!data.exists() || data.val() === auth.uid)",
         ".validate": "!newData.exists() || (newData.isString() && newData.val() === auth.uid)"
       }
+    },
+    "public": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        "username": {
+          ".validate": "newData.isString() && newData.val().length <= 20"
+        },
+        "playerId": {
+          ".validate": "newData.isString() && newData.val().length <= 12"
+        },
+        "photo": {
+          ".validate": "newData.isString() && newData.val().length <= 500"
+        }
+      }
     }
   }
 }
