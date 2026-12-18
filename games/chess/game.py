@@ -51,7 +51,12 @@ player_side = "w"               # w | b | alt
 helper_on = True
 sounds_on = True
 view = "horiz"                  # horiz | vert
-theme = 0                       # index into THEMES
+theme = 0                       # index into BOARDS
+piece_style = 0                 # index into PIECE_SETS
+coords_on = True
+highlight_last = True
+show_moves = True
+set_tab = "boards"              # boards | pieces | game
 dpr = 1.0
 W, H = 900.0, 560.0
 t = 0.0
@@ -653,20 +658,33 @@ def depth_for(lvl):
 # ---------------------------------------------------------------------------
 # layout - everything is measured from these, so the board fits any screen
 # ---------------------------------------------------------------------------
-THEMES = [
-    {"name": "Classic", "light": "#f0e4ca", "dark": "#8a5f37", "edge": "#5d3f22",
-     "board": "#6d4a29", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
-    {"name": "Walnut",  "light": "#dcc09a", "dark": "#8a5a34", "edge": "#5d3a1f",
-     "board": "#6d4726", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
-    {"name": "Green",   "light": "#e6e2cf", "dark": "#4e7a4e", "edge": "#35562f",
-     "board": "#3d6139", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
-    {"name": "Marble",  "light": "#eef0f2", "dark": "#8b949e", "edge": "#5c646c",
-     "board": "#6f777f", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
-    {"name": "Ice",     "light": "#eaf4ff", "dark": "#7fa8c9", "edge": "#4f7590",
-     "board": "#5d84a0", "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"},
-    {"name": "Night",   "light": "#4a4f57", "dark": "#2b2f35", "edge": "#1a1d21",
-     "board": "#23262b", "hi": "#35d07f", "sel": "#35d07f", "last": "#3fa9e0"},
+# Board designs, the way a chess site offers a shelf of them.
+BOARDS = [
+    {"name": "Classic",  "light": "#ebecd0", "dark": "#4a6b4a", "frame": "#4a3524"},
+    {"name": "Walnut",   "light": "#e8d3ae", "dark": "#8a5a34", "frame": "#5d3f22"},
+    {"name": "Green",    "light": "#e6e2cf", "dark": "#4e7a4e", "frame": "#35562f"},
+    {"name": "Blue",     "light": "#dee3e6", "dark": "#8ca2ad", "frame": "#4a5c66"},
+    {"name": "Marble",   "light": "#eef0f2", "dark": "#8b949e", "frame": "#5c646c"},
+    {"name": "Night",    "light": "#4a4f57", "dark": "#2b2f35", "frame": "#1a1d21"},
+    {"name": "Ice",      "light": "#eaf4ff", "dark": "#7fa8c9", "frame": "#4f7590"},
+    {"name": "Coffee",   "light": "#e8ddc8", "dark": "#7a5c3e", "frame": "#4a3626"},
+    {"name": "Coral",    "light": "#f6e7e0", "dark": "#c98b7a", "frame": "#7a4a3e"},
+    {"name": "Olive",    "light": "#e9e6c9", "dark": "#8a8a4a", "frame": "#5a5a2a"},
+    {"name": "Lilac",    "light": "#e8e4f0", "dark": "#8a7aa8", "frame": "#554a6a"},
+    {"name": "Sand",     "light": "#f2e8d5", "dark": "#b8a179", "frame": "#6b5a3e"},
 ]
+
+# Piece sets. These names must match PIECE_SETS in board3d.js.
+PIECE_SETS = ["Wood", "Classic", "Marble", "Plastic", "Gold", "Slate"]
+PIECE_SWATCH = [
+    ("#d7b985", "#3d2a1c"), ("#f0ead8", "#22262b"), ("#e8e9ec", "#2b2f36"),
+    ("#f6f7f4", "#1b1e22"), ("#d9b44a", "#4a3a22"), ("#b9c2cc", "#30363d"),
+]
+
+# kept so older code that asks for a theme still works
+THEMES = [{"name": b["name"], "light": b["light"], "dark": b["dark"],
+           "edge": b["frame"], "board": b["frame"],
+           "hi": "#2fa84f", "sel": "#2fa84f", "last": "#3fa9e0"} for b in BOARDS]
 
 CELL = 60.0
 BX, BY = 40.0, 40.0
@@ -843,13 +861,34 @@ def _b3():
         return None
 
 
+def _hex(c):
+    """'#ebecd0' -> 0xebecd0."""
+    try:
+        return int(str(c).lstrip("#"), 16)
+    except Exception:
+        return 0xebecd0
+
+
+def _apply_look():
+    """Tell the 3D board which colours and which piece set to use."""
+    b3 = _b3()
+    if b3 is None:
+        return
+    try:
+        b = BOARDS[max(0, min(len(BOARDS) - 1, theme))]
+        b3.setLook(_hex(b["light"]), _hex(b["dark"]), _hex(b["frame"]),
+                   piece_style, coords_on)
+    except Exception:
+        pass
+
+
 def _board_image():
     """The rendered board for the current position, or None."""
     b3 = _b3()
     if b3 is None:
         return None
     try:
-        key = "".join(board) + "|" + str(theme)
+        key = "".join(board) + "|%d|%d|%d" % (theme, piece_style, int(coords_on))
         return b3.render("".join(board), key)
     except Exception:
         return None
@@ -1365,7 +1404,7 @@ def draw_play():
     ctx.drawImage(img if img is not None else _paint_board(), 0, 0, W, H)
 
     # the last move: a soft blue wash
-    if last_move:
+    if last_move and highlight_last:
         for sq_i in last_move:
             _fill_quad(_quad(sq_i), th["last"], 0.28)
 
@@ -1385,7 +1424,7 @@ def draw_play():
             _fill_quad(_quad(k), "#e8453c", 0.45)
 
     # where the selected piece may go
-    for mv in legal_for_selected:
+    for mv in (legal_for_selected if show_moves else []):
         pts = _quad(mv[1])
         cx = (pts[0][0] + pts[2][0]) / 2.0
         cy = (pts[0][1] + pts[2][1]) / 2.0
@@ -1625,97 +1664,135 @@ def draw_menu():
 # the settings screen
 # ---------------------------------------------------------------------------
 def draw_settings():
-    global SET_ROWS, BTN_BACK, BTN_PLAY
+    global SET_ROWS, BTN_BACK
     _backdrop()
     SET_ROWS = []
 
     pad = W * 0.05
-    # the row of board designs
-    thumb_h = H * 0.13
-    n = 6
-    gap = W * 0.012
-    tw = (W - pad * 2 - gap * (n - 1)) / n
-    for i in range(n):
-        x = pad + i * (tw + gap)
-        _rr(x, H * 0.03, tw, thumb_h, 4, fill=THEMES[i]["light"])
-        # a tiny board
-        for r in range(8):
-            for f in range(8):
-                if (r + f) % 2:
-                    ctx.fillStyle = THEMES[i]["dark"]
-                    ctx.fillRect(x + f * tw / 8, H * 0.03 + r * thumb_h / 8,
-                                 tw / 8 + 0.5, thumb_h / 8 + 0.5)
-        ctx.strokeStyle = "#2fa84f" if i == theme else "rgba(0,0,0,0.35)"
-        ctx.lineWidth = 3 if i == theme else 1
-        ctx.strokeRect(x + 1, H * 0.03 + 1, tw - 2, thumb_h - 2)
-        SET_ROWS.append(("theme:%d" % i, x, H * 0.03, tw, thumb_h, i))
+    # title
+    _txt("BOARD & PIECES", W / 2, H * 0.055, max(13, H * 0.040),
+         "#fdf7ec", weight="700", font=SERIF)
 
-    rows = [
-        ("view", "VIEW:", "HORIZ.", "VERT."),
-        ("sounds", "SOUNDS:", "ON", "OFF"),
-        ("side", "PLAY AS:", "WHITE", "BLACK"),
-        ("helper", "HELPER:", "ON", "OFF"),
-    ]
-    y = H * 0.03 + thumb_h + H * 0.05
-    rh = (H * 0.60) / len(rows)
-    label_x = pad + W * 0.02
-    col_x = W * 0.42
-    col_w = (W - pad - col_x - gap) / 2
+    # the three tabs
+    tabs = [("boards", "BOARDS"), ("pieces", "PIECES"), ("game", "GAME")]
+    tab_y = H * 0.105
+    tab_h = max(30.0, H * 0.055)
+    tw = (W - pad * 2) / len(tabs)
+    for i, (key, label) in enumerate(tabs):
+        tx = pad + i * tw
+        on = (set_tab == key)
+        _txt(label, tx + tw / 2, tab_y + tab_h / 2, max(10, tab_h * 0.42),
+             "#fdf7ec" if on else "#9d8d78", weight="800")
+        if on:
+            ctx.fillStyle = "#2fa84f"
+            ctx.fillRect(tx + tw * 0.22, tab_y + tab_h - 2, tw * 0.56, 3)
+        SET_ROWS.append(("tab:" + key, tx, tab_y, tw, tab_h, None))
 
-    for key, label, a, b in rows:
-        _txt(label, label_x, y + rh / 2, min(rh * 0.30, W * 0.026), "#241a12",
-             align="left", weight="600")
-        if key == "upgrade":
-            _rr(col_x, y + rh * 0.12, W - pad - col_x, rh * 0.76, 3, fill="rgba(30,22,16,0.9)")
-            _txt("Chess", col_x + (W - pad - col_x) * 0.35, y + rh / 2, rh * 0.26, "#b9b0a4",
-                 align="right", weight="600", font=SERIF)
-            _txt("PREMIUM", col_x + (W - pad - col_x) * 0.37, y + rh / 2, rh * 0.26, "#f5c518",
-                 align="left", weight="800", font=SERIF)
-            SET_ROWS.append(("upgrade", col_x, y + rh * 0.12, W - pad - col_x, rh * 0.76, None))
-        elif key == "support":
-            _rr(col_x, y + rh * 0.12, W - pad - col_x, rh * 0.76, 3, fill="rgba(30,22,16,0.9)")
-            _txt("CONTACT US", col_x + (W - pad - col_x) / 2, y + rh / 2, rh * 0.24, "#efe6d8")
-            SET_ROWS.append(("support", col_x, y + rh * 0.12, W - pad - col_x, rh * 0.76, None))
-        elif key == "side":
-            # three choices, one row, none of them tucked underneath
-            total = W - pad - col_x
-            cw3 = (total - gap * 2) / 3
-            for i, (label3, val, on) in enumerate((("WHITE", "w", player_side == "w"),
-                                                   ("BLACK", "b", player_side == "b"),
-                                                   ("ALTERNATELY", "alt", player_side == "alt"))):
-                bx3 = col_x + i * (cw3 + gap)
-                _rr(bx3, y + rh * 0.12, cw3, rh * 0.76, 3,
-                    fill="#1f9d2f" if on else "rgba(30,22,16,0.9)")
-                _txt(label3, bx3 + cw3 / 2, y + rh / 2, min(rh * 0.24, cw3 * 0.13), "#ffffff")
-                SET_ROWS.append(("side:" + val, bx3, y + rh * 0.12, cw3, rh * 0.76, val))
-        else:
-            on_a = {"view": view == "horiz", "sounds": sounds_on,
-                    "helper": helper_on}[key]
-            _rr(col_x, y + rh * 0.12, col_w, rh * 0.76, 3,
-                fill="#1f9d2f" if on_a else "rgba(30,22,16,0.9)")
-            _txt(a, col_x + col_w / 2, y + rh / 2, rh * 0.24, "#ffffff")
-            SET_ROWS.append((key + ":a", col_x, y + rh * 0.12, col_w, rh * 0.76, a))
-            _rr(col_x + col_w + gap, y + rh * 0.12, col_w, rh * 0.76, 3,
-                fill="rgba(30,22,16,0.9)" if on_a else "#1f9d2f")
-            _txt(b, col_x + col_w + gap + col_w / 2, y + rh / 2, rh * 0.24, "#ffffff")
-            SET_ROWS.append((key + ":b", col_x + col_w + gap, y + rh * 0.12, col_w, rh * 0.76, b))
+    grid_y = tab_y + tab_h + max(14.0, H * 0.035)
 
-        # a thin rule between the rows
-        ctx.strokeStyle = "rgba(255,255,255,0.10)"
-        ctx.lineWidth = 1
-        ctx.beginPath()
-        ctx.moveTo(pad, y + rh)
-        ctx.lineTo(W - pad, y + rh)
-        ctx.stroke()
-        y += rh
+    if set_tab == "boards":
+        cols = 4
+        gap = W * 0.016
+        cw = (W - pad * 2 - gap * (cols - 1)) / cols
+        ch = min(cw * 0.86, (H * 0.60) / 3.2)
+        for i, b in enumerate(BOARDS):
+            r, c = divmod(i, cols)
+            x = pad + c * (cw + gap)
+            y = grid_y + r * (ch + gap)
+            if y + ch > H - max(60.0, H * 0.13):
+                break
+            # a tiny 2x2 board, with the frame colour round it
+            _rr(x, y, cw, ch, 4, fill=b["frame"])
+            inner = ch * 0.72
+            ix = x + (cw - inner) / 2
+            iy = y + (ch - inner) / 2
+            h2 = inner / 2
+            for dr in range(2):
+                for dc in range(2):
+                    ctx.fillStyle = b["light"] if (dr + dc) % 2 == 0 else b["dark"]
+                    ctx.fillRect(ix + dc * h2, iy + dr * h2, h2 + 0.5, h2 + 0.5)
+            if i == theme:
+                ctx.strokeStyle = "#2fa84f"
+                ctx.lineWidth = 3
+                ctx.strokeRect(x + 1.5, y + 1.5, cw - 3, ch - 3)
+            SET_ROWS.append(("board:%d" % i, x, y, cw, ch, i))
 
-    # just the way back
+    elif set_tab == "pieces":
+        cols = 3
+        gap = W * 0.016
+        cw = (W - pad * 2 - gap * (cols - 1)) / cols
+        ch = min(cw * 0.62, (H * 0.50) / 2.2)
+        for i, name in enumerate(PIECE_SETS):
+            r, c = divmod(i, cols)
+            x = pad + c * (cw + gap)
+            y = grid_y + r * (ch + gap)
+            if y + ch > H - max(60.0, H * 0.13):
+                break
+            _rr(x, y, cw, ch, 5, fill="rgba(28,20,14,0.85)",
+                stroke="rgba(255,235,210,0.18)")
+            # two dots, one for each side
+            wcol, bcol = PIECE_SWATCH[i]
+            rad = ch * 0.26
+            cy2 = y + ch * 0.42
+            for dx, col in ((-rad * 1.15, wcol), (rad * 1.15, bcol)):
+                ctx.beginPath()
+                ctx.arc(x + cw / 2 + dx, cy2, rad, 0, 6.2832)
+                ctx.fillStyle = col
+                ctx.fill()
+                ctx.strokeStyle = "rgba(0,0,0,0.45)"
+                ctx.lineWidth = 1.5
+                ctx.stroke()
+            _txt(name, x + cw / 2, y + ch * 0.82, max(9, ch * 0.20),
+                 "#e8ddcc", weight="700")
+            if i == piece_style:
+                ctx.strokeStyle = "#2fa84f"
+                ctx.lineWidth = 3
+                ctx.strokeRect(x + 1.5, y + 1.5, cw - 3, ch - 3)
+            SET_ROWS.append(("piece:%d" % i, x, y, cw, ch, i))
+
+    else:
+        # the switches that actually change how the game reads
+        rows = [("coords", "Coordinates on the board", coords_on),
+                ("last", "Highlight the last move", highlight_last),
+                ("moves", "Show the moves of a piece", show_moves)]
+        ry = grid_y + max(10.0, H * 0.02)
+        rh = max(46.0, H * 0.10)
+        for key, label, on in rows:
+            _txt(label, pad + W * 0.02, ry + rh / 2, max(10, rh * 0.28),
+                 "#f3ead9", align="left", weight="600")
+            bw = min(W * 0.11, 64.0)
+            bh = bw * 0.46
+            bx = W - pad - bw
+            byy = ry + (rh - bh) / 2
+            _rr(bx, byy, bw, bh, bh / 2,
+                fill="#2fa84f" if on else "rgba(60,48,36,0.95)")
+            ctx.beginPath()
+            ctx.arc(bx + (bw - bh * 0.82) if on else bx + bh * 0.82,
+                    byy + bh / 2, bh * 0.38, 0, 6.2832)
+            ctx.fillStyle = "#ffffff"
+            ctx.fill()
+            SET_ROWS.append((key, bx, byy - 8, bw, bh + 16, on))
+            ctx.strokeStyle = "rgba(255,255,255,0.10)"
+            ctx.lineWidth = 1
+            ctx.beginPath()
+            ctx.moveTo(pad, ry + rh)
+            ctx.lineTo(W - pad, ry + rh)
+            ctx.stroke()
+            ry += rh
+
+    # the way back
     by = H - max(56.0, H * 0.13)
-    bh = max(42.0, H * 0.085)
-    _rr(pad, by, W - pad * 2, bh, 6, fill="rgba(20,13,8,0.94)",
+    bh2 = max(42.0, H * 0.085)
+    _rr(pad, by, W - pad * 2, bh2, 6, fill="rgba(20,13,8,0.94)",
         stroke="rgba(255,235,210,0.18)")
-    _txt("BACK", W / 2, by + bh / 2, bh * 0.36, "#f3ead9")
-    BTN_BACK = (pad, by, W - pad * 2, bh)
+    _txt("BACK", W / 2, by + bh2 / 2, bh2 * 0.36, "#f3ead9")
+    BTN_BACK = (pad, by, W - pad * 2, bh2)
+
+
+# ---------------------------------------------------------------------------
+# the playing screen
+# ---------------------------------------------------------------------------
+
 
 
 # ---------------------------------------------------------------------------
@@ -1731,6 +1808,7 @@ def start_game(vs="ai", lvl=1, side=None):
     reset(side=side, lvl=level, vs=vs)
     mode = "play"
     clock_on = False
+    _apply_look()
     # if the player took Black, the computer opens
     if vs == "ai" and side == "b":
         ai_thinking = 0.35
@@ -1753,13 +1831,16 @@ def _save_prefs():
     try:
         window.localStorage.setItem("khelo_chess_prefs", json.dumps({
             "theme": theme, "view": view, "sounds": sounds_on,
-            "side": player_side, "helper": helper_on, "level": level}))
+            "side": player_side, "helper": helper_on, "level": level,
+            "pieces": piece_style, "coords": coords_on,
+            "last": highlight_last, "moves": show_moves}))
     except Exception:
         pass
 
 
 def _load_prefs():
     global theme, view, sounds_on, player_side, helper_on, level
+    global piece_style, coords_on, highlight_last, show_moves
     if not JS:
         return
     try:
@@ -1773,6 +1854,10 @@ def _load_prefs():
         player_side = d.get("side", "w")
         helper_on = bool(d.get("helper", True))
         level = int(d.get("level", 1))
+        piece_style = int(d.get("pieces", 0))
+        coords_on = bool(d.get("coords", True))
+        highlight_last = bool(d.get("last", True))
+        show_moves = bool(d.get("moves", True))
     except Exception:
         pass
 
@@ -1809,26 +1894,19 @@ def tap(x, y):
     if mode == "settings":
         for (key, rx, ry, rw, rh, val) in SET_ROWS:
             if rx <= x <= rx + rw and ry <= y <= ry + rh:
-                if key.startswith("theme:"):
-                    theme = int(key.split(":")[1])
-                elif key == "view:a":
-                    view = "horiz"
-                elif key == "view:b":
-                    view = "vert"
-                elif key == "sounds:a":
-                    sounds_on = True
-                elif key == "sounds:b":
-                    sounds_on = False
-                elif key in ("side:a", "side:w"):
-                    player_side = "w"
-                elif key in ("side:b", "side:b "):
-                    player_side = "b"
-                elif key in ("side:alt", "side:alt"):
-                    player_side = "alt"
-                elif key == "helper:a":
-                    helper_on = True
-                elif key == "helper:b":
-                    helper_on = False
+                if key.startswith("tab:"):
+                    globals()["set_tab"] = key[4:]
+                elif key.startswith("board:"):
+                    globals()["theme"] = int(key[6:])
+                elif key.startswith("piece:"):
+                    globals()["piece_style"] = int(key[6:])
+                elif key == "coords":
+                    globals()["coords_on"] = not coords_on
+                elif key == "last":
+                    globals()["highlight_last"] = not highlight_last
+                elif key == "moves":
+                    globals()["show_moves"] = not show_moves
+                _apply_look()
                 _save_prefs()
                 return
         if _hit(BTN_BACK, x, y):
@@ -2211,6 +2289,7 @@ def new_game():
 def boot():
     _load_prefs()
     _load_stats()
+    _apply_look()
     mode = "menu"
 
 

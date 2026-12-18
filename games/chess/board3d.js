@@ -18,6 +18,8 @@ let renderer = null, scene = null, camera = null;
 let pieceMeshes = {};           // "w:p" -> THREE.Object3D prototype
 let boardGroup = null, piecesGroup = null;
 let envMap = null;
+let matLight = null, matDark = null, matFrame = null;
+let look = { light: 0xebecd0, dark: 0x2f332e, frame: 0x4a3524, pieces: 0 };
 let lastKey = "", lastCanvas = null;
 let W = 900, H = 560, DPR = 1;
 
@@ -230,9 +232,10 @@ function makeBoard() {
   frameTex.repeat.set(3, 3);
 
   const frameMat = new THREE.MeshPhysicalMaterial({
-    map: frameTex, color: 0xffffff, roughness: 0.42, metalness: 0.0,
-    clearcoat: 0.35, clearcoatRoughness: 0.30, envMapIntensity: 0.8,
+    map: frameTex, color: 0xffffff, roughness: 0.55, metalness: 0.0,
+    clearcoat: 0.18, clearcoatRoughness: 0.40, envMapIntensity: 0.35,
   });
+  matFrame = frameMat;
   const slab = new THREE.Mesh(slabGeo, frameMat);
   slab.position.y = -SLAB / 2 - 0.001;
   slab.receiveShadow = true;
@@ -241,13 +244,15 @@ function makeBoard() {
 
   // the playing surface: 64 squares, cream and near-black like a real set
   const light = new THREE.MeshPhysicalMaterial({
-    color: 0xebecd0, roughness: 0.55, metalness: 0.0,
-    clearcoat: 0.25, clearcoatRoughness: 0.45, envMapIntensity: 0.55,
+    color: 0xebecd0, roughness: 0.72, metalness: 0.0,
+    clearcoat: 0.06, clearcoatRoughness: 0.60, envMapIntensity: 0.16,
   });
   const dark = new THREE.MeshPhysicalMaterial({
-    color: 0x2f332e, roughness: 0.50, metalness: 0.0,
-    clearcoat: 0.30, clearcoatRoughness: 0.40, envMapIntensity: 0.65,
+    color: 0x2f332e, roughness: 0.70, metalness: 0.0,
+    clearcoat: 0.08, clearcoatRoughness: 0.55, envMapIntensity: 0.18,
   });
+  matLight = light;
+  matDark = dark;
   const sqGeo = new THREE.PlaneGeometry(SQ, SQ);
   for (let r = 0; r < 8; r++) {
     for (let f = 0; f < 8; f++) {
@@ -289,6 +294,7 @@ function makeBoard() {
   }));
   lblMesh.rotation.x = -Math.PI / 2;
   lblMesh.position.y = 0.002;
+  lblMesh.userData.isLabels = true;
   g.add(lblMesh);
 
   return g;
@@ -446,7 +452,7 @@ export function render(boardString, key) {
     const colour = ch === ch.toUpperCase() ? "w" : "b";
     const kind = ch.toLowerCase();
     const mesh = proto(kind).clone(true);
-    const mat = MATERIALS[colour]();
+    const mat = pieceMaterial(colour);
     mesh.traverse((o) => {
       if (o.isMesh) {
         o.material = mat;
@@ -513,4 +519,57 @@ export function squareAt(px, py) {
   const r = Math.floor(hit.x.z + 4);
   if (f < 0 || f > 7 || r < 0 || r > 7) return -1;
   return r * 8 + f;
+}
+
+// ---- the look: board colours, piece set, coordinates ----------------------
+
+/** Piece sets, the way a chess site offers a few. Each is a material recipe. */
+export const PIECE_SETS = [
+  { name: "Wood",    w: 0xd7b985, b: 0x3d2a1c, wr: 0.40, br: 0.32, wc: 0.28, bc: 0.55 },
+  { name: "Classic", w: 0xf0ead8, b: 0x22262b, wr: 0.34, br: 0.30, wc: 0.35, bc: 0.55 },
+  { name: "Marble",  w: 0xe8e9ec, b: 0x2b2f36, wr: 0.18, br: 0.16, wc: 0.80, bc: 0.85 },
+  { name: "Plastic", w: 0xf6f7f4, b: 0x1b1e22, wr: 0.52, br: 0.48, wc: 0.10, bc: 0.20 },
+  { name: "Gold",    w: 0xd9b44a, b: 0x4a3a22, wr: 0.26, br: 0.30, wc: 0.60, bc: 0.55 },
+  { name: "Slate",   w: 0xb9c2cc, b: 0x30363d, wr: 0.30, br: 0.26, wc: 0.45, bc: 0.60 },
+];
+
+let pieceSet = 0;
+let coordsOn = true;
+
+/** Change the board colours, the piece set, and whether to print coordinates. */
+// Numbers, not an object: Pyodide hands a Python dict over as a Map, and
+// `cols.light` would then be undefined, which is exactly how the colours
+// silently failed to change.
+export function setLook(light, dark, frame, set, coords) {
+  if (typeof light === "number") {
+    look.light = light;
+    look.dark = dark;
+    look.frame = frame;
+    if (matLight) matLight.color.setHex(light);
+    if (matDark) matDark.color.setHex(dark);
+    if (matFrame) matFrame.color.setHex(frame);
+  }
+  if (typeof set === "number" && set >= 0 && set < PIECE_SETS.length) pieceSet = set;
+  if (typeof coords === "boolean") {
+    coordsOn = coords;
+    if (boardGroup) {
+      boardGroup.traverse((o) => {
+        if (o.userData && o.userData.isLabels) o.visible = coords;
+      });
+    }
+  }
+  lastKey = "";          // force a redraw with the new look
+}
+
+function pieceMaterial(colour) {
+  const st = PIECE_SETS[Math.max(0, Math.min(PIECE_SETS.length - 1, pieceSet))];
+  const white = colour === "w";
+  return new THREE.MeshPhysicalMaterial({
+    color: white ? st.w : st.b,
+    roughness: white ? st.wr : st.br,
+    metalness: 0.0,
+    clearcoat: white ? st.wc : st.bc,
+    clearcoatRoughness: 0.30,
+    envMapIntensity: white ? 0.55 : 0.85,
+  });
 }
