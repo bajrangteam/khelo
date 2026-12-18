@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js";
-const SIZE = 256;               // each piece is rendered at this size
+const SIZE = 320;               // each piece is rendered at this size
 
 let THREE = null;
 const cache = {};               // "w:p" -> HTMLCanvasElement
@@ -17,11 +17,11 @@ const cache = {};               // "w:p" -> HTMLCanvasElement
 // x is the radius, y the height, both in a unit where the piece is 1 tall.
 
 const P_PAWN = [
-  [0.00, 0.00], [0.34, 0.00], [0.36, 0.03], [0.34, 0.07],
-  [0.20, 0.10], [0.17, 0.13], [0.20, 0.16], [0.13, 0.20],
-  [0.11, 0.34], [0.13, 0.38], [0.19, 0.42], [0.19, 0.46],
-  [0.12, 0.49], [0.15, 0.55], [0.19, 0.63], [0.19, 0.72],
-  [0.15, 0.80], [0.09, 0.86], [0.00, 0.89],
+  [0.00, 0.00], [0.36, 0.00], [0.38, 0.03], [0.36, 0.08],
+  [0.22, 0.11], [0.19, 0.14], [0.22, 0.17], [0.14, 0.21],
+  [0.12, 0.42], [0.14, 0.46], [0.21, 0.50], [0.21, 0.54],
+  [0.14, 0.57], [0.15, 0.62], [0.17, 0.68], [0.17, 0.74],
+  [0.13, 0.79], [0.07, 0.82], [0.00, 0.83],
 ];
 
 const P_ROOK = [
@@ -32,11 +32,11 @@ const P_ROOK = [
 ];
 
 const P_BISHOP = [
-  [0.00, 0.00], [0.36, 0.00], [0.38, 0.03], [0.36, 0.07],
-  [0.22, 0.10], [0.19, 0.13], [0.22, 0.16], [0.15, 0.20],
-  [0.13, 0.36], [0.16, 0.40], [0.22, 0.44], [0.22, 0.48],
-  [0.14, 0.51], [0.17, 0.58], [0.15, 0.68], [0.11, 0.78],
-  [0.07, 0.85], [0.05, 0.88], [0.00, 0.90],
+  [0.00, 0.00], [0.36, 0.00], [0.38, 0.03], [0.36, 0.08],
+  [0.21, 0.11], [0.18, 0.14], [0.21, 0.17], [0.13, 0.22],
+  [0.11, 0.40], [0.14, 0.44], [0.21, 0.48], [0.21, 0.53],
+  [0.12, 0.56], [0.10, 0.62], [0.14, 0.66], [0.13, 0.74],
+  [0.10, 0.82], [0.06, 0.87], [0.00, 0.90],
 ];
 
 const P_QUEEN = [
@@ -60,18 +60,54 @@ const P_KING = [
 // traced clockwise from the base: up the back of the neck, over the mane,
 // the ear, down the face, out along the muzzle, then back down the chest
 const KNIGHT_OUTLINE = [
-  [-0.30, 0.00], [0.28, 0.00], [0.30, 0.10], [0.31, 0.26],
-  [0.30, 0.42], [0.27, 0.56], [0.23, 0.66],
-  [0.17, 0.74], [0.10, 0.81], [0.05, 0.88], [0.02, 1.00],
-  [-0.04, 0.87], [-0.13, 0.81], [-0.22, 0.74],
-  [-0.33, 0.68], [-0.46, 0.62], [-0.51, 0.55],
-  [-0.45, 0.48], [-0.33, 0.45], [-0.25, 0.39],
-  [-0.22, 0.30], [-0.26, 0.18], [-0.29, 0.08],
+  // base, then up the back of the neck
+  [-0.30, 0.00], [0.28, 0.00], [0.30, 0.12], [0.30, 0.30],
+  [0.28, 0.48], [0.24, 0.62],
+  // mane rises to the poll
+  [0.17, 0.72], [0.09, 0.80], [0.04, 0.88],
+  // the ear
+  [0.00, 1.00], [-0.06, 0.88],
+  // forehead, then the face slopes down to the muzzle
+  [-0.14, 0.82], [-0.24, 0.74], [-0.34, 0.66],
+  [-0.46, 0.60], [-0.50, 0.52],
+  // the jaw and throat
+  [-0.42, 0.46], [-0.31, 0.43], [-0.25, 0.36],
+  [-0.22, 0.24], [-0.26, 0.12], [-0.29, 0.06],
 ];
 
+/**
+ * A Catmull-Rom spline through the control points.
+ *
+ * Turning a lathe straight through the control points gives visible corners,
+ * which is what made the pieces look carved out of a bar of soap. Passing them
+ * through a spline first rounds every join, the way a real profile is cut.
+ */
+function smooth2(points, steps) {
+  const out = [];
+  const n = points.length;
+  const get = (i) => points[Math.max(0, Math.min(n - 1, i))];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = get(i - 1), p1 = get(i), p2 = get(i + 1), p3 = get(i + 2);
+    for (let t = 0; t < steps; t++) {
+      const u = t / steps, u2 = u * u, u3 = u2 * u;
+      const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * u +
+                (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * u2 +
+                (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * u3);
+      const y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * u +
+                (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * u2 +
+                (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * u3);
+      out.push([x, y]);
+    }
+  }
+  out.push(points[n - 1]);
+  return out;
+}
+
 function lathe(points, seg) {
-  const v = points.map(([x, y]) => new THREE.Vector2(x, y));
-  const g = new THREE.LatheGeometry(v, seg || 48);
+  // 6 steps between each pair of control points, then 96 slices around:
+  // smooth in both directions
+  const v = smooth2(points, 6).map(([x, y]) => new THREE.Vector2(Math.max(0, x), y));
+  const g = new THREE.LatheGeometry(v, seg || 96);
   g.computeVertexNormals();
   return g;
 }
@@ -99,16 +135,17 @@ function buildPiece(kind) {
   const g = new THREE.Group();
 
   if (kind === "n") {
+    // the corners are the point: an ear and a muzzle are not curves
     const shape = new THREE.Shape();
     KNIGHT_OUTLINE.forEach(([x, y], i) => {
-      const px = x * 1.15, py = y * 0.92 + 0.04;
+      const px = x * 1.02, py = y * 0.86 + 0.02;
       if (i === 0) shape.moveTo(px, py); else shape.lineTo(px, py);
     });
     shape.closePath();
     // a light bevel only: a heavy one rounds the muzzle away at small sizes
     const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.30, bevelEnabled: true, bevelThickness: 0.025,
-      bevelSize: 0.018, bevelSegments: 2, curveSegments: 6
+      depth: 0.30, bevelEnabled: true, bevelThickness: 0.018,
+      bevelSize: 0.014, bevelSegments: 4, curveSegments: 12
     });
     geo.translate(0, 0, -0.17);
     geo.computeVertexNormals();
@@ -121,8 +158,11 @@ function buildPiece(kind) {
     // the merlons on top
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      g.add(new THREE.Mesh(box(0.16, 0.13, 0.16,
-        Math.cos(a) * 0.22, 0.93, Math.sin(a) * 0.22), null));
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.088, 0.15, 24),
+                               null);
+      // sunk into the rim, so it looks cut from the same block
+      m.position.set(Math.cos(a) * 0.205, 0.875, Math.sin(a) * 0.205);
+      g.add(m);
     }
     return g;
   }
@@ -135,12 +175,14 @@ function buildPiece(kind) {
 
   if (kind === "q") {
     g.add(new THREE.Mesh(lathe(P_QUEEN), null));
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2;
-      g.add(new THREE.Mesh(cone(0.055, 0.12,
-        Math.cos(a) * 0.19, 0.92, Math.sin(a) * 0.19), null));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      g.add(new THREE.Mesh(cone(0.05, 0.10,
+        Math.cos(a) * 0.185, 0.905, Math.sin(a) * 0.185), null));
+      g.add(new THREE.Mesh(sphere(0.032,
+        Math.cos(a) * 0.185, 0.955, Math.sin(a) * 0.185), null));
     }
-    g.add(new THREE.Mesh(sphere(0.06, 0, 0.97, 0), null));
+    g.add(new THREE.Mesh(sphere(0.055, 0, 0.955, 0), null));
     return g;
   }
 
@@ -157,7 +199,33 @@ function buildPiece(kind) {
 }
 
 // ---- render one piece to a canvas ---------------------------------------
-let renderer = null, scene = null, camera = null;
+let renderer = null, scene = null, camera = null, envMap = null;
+
+/** A tiny studio: bright above, dark below, soft in between. */
+function makeEnvironment(rend) {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext("2d");
+  const grd = g.createLinearGradient(0, 0, 0, 64);
+  grd.addColorStop(0.00, "#ffffff");
+  grd.addColorStop(0.30, "#f2f4f8");
+  grd.addColorStop(0.48, "#cdd5e2");
+  grd.addColorStop(0.52, "#9aa3b2");
+  grd.addColorStop(0.78, "#565c66");
+  grd.addColorStop(1.00, "#2c3037");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 64);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(rend);
+  const env = pmrem.fromEquirectangular(tex).texture;
+  pmrem.dispose();
+  tex.dispose();
+  return env;
+}
 
 function setup() {
   const canvas = document.createElement("canvas");
@@ -170,11 +238,15 @@ function setup() {
   renderer.setSize(SIZE, SIZE, false);
   renderer.setClearColor(0x000000, 0);
 
+  envMap = makeEnvironment(renderer);
   scene = new THREE.Scene();
-  // framed tight, so the piece fills the picture and nothing is wasted
+  scene.environment = envMap;
+  // The piece sits at y = -0.44..0.51 after the offset below, so the camera
+  // has to look at its middle (about 0.05), not at the top of the board.
+  // Getting this wrong is what left every piece small and sitting low.
   camera = new THREE.PerspectiveCamera(26, 1, 0.1, 100);
-  camera.position.set(0, 1.42, 2.62);
-  camera.lookAt(0, 0.47, 0);
+  camera.position.set(0, 0.62, 2.38);
+  camera.lookAt(0, 0.06, 0);
 
   scene.add(new THREE.AmbientLight(0xffffff, 1.05));
 
@@ -194,13 +266,15 @@ function setup() {
 }
 
 const MATERIALS = {
-  w: () => new THREE.MeshStandardMaterial({
-    color: 0xf6efdd, roughness: 0.34, metalness: 0.05,
-    emissive: 0x241d10, emissiveIntensity: 0.30
+  w: () => new THREE.MeshPhysicalMaterial({
+    color: 0xefe6cf, roughness: 0.40, metalness: 0.0,
+    clearcoat: 0.22, clearcoatRoughness: 0.40,
+    envMapIntensity: 0.45
   }),
-  b: () => new THREE.MeshStandardMaterial({
-    color: 0x2b3038, roughness: 0.34, metalness: 0.30,
-    emissive: 0x06080b, emissiveIntensity: 0.35
+  b: () => new THREE.MeshPhysicalMaterial({
+    color: 0x2f353c, roughness: 0.20, metalness: 0.42,
+    clearcoat: 0.70, clearcoatRoughness: 0.20,
+    envMapIntensity: 1.05
   })
 };
 

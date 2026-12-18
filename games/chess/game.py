@@ -697,15 +697,16 @@ def set_size(w, h):
     PORTRAIT = H > W * 1.05
     if PORTRAIT:
         # board across the top, controls underneath
-        BOARD = min(W - 24.0, H * 0.56)
+        BOARD = min(W - 30.0, H * 0.54)
         CELL = BOARD / 8.0
         BX = (W - BOARD) / 2.0
-        BY = max(56.0, H * 0.075)
+        BY = max(58.0, H * 0.085)
     else:
-        BOARD = min(H - 96.0, W * 0.62)
+        # room above and below for the captured pieces and the status line
+        BOARD = min(H - 132.0, W * 0.60)
         CELL = BOARD / 8.0
-        BX = (W - BOARD) / 2.0
-        BY = (H - BOARD) / 2.0 - 8.0
+        BX = (W - BOARD) / 2.0 - 10.0 * (W / 1000.0)
+        BY = (H - BOARD) / 2.0 + 4.0
     UI = max(0.75, min(1.5, min(W, H) / 560.0))
 
 
@@ -845,7 +846,7 @@ def _draw_piece(p, cx, cy, s):
             ctx.shadowColor = "rgba(20,12,4,0.55)"
             ctx.shadowBlur = s * 0.075
             ctx.shadowOffsetY = s * 0.012
-            ctx.drawImage(img, cx - s * 0.63, cy - s * 0.68, s * 1.26, s * 1.26)
+            ctx.drawImage(img, cx - s * 0.52, cy - s * 0.545, s * 1.04, s * 1.04)
             ctx.restore()
             return
         except Exception:
@@ -1098,24 +1099,6 @@ SET_ROWS = []            # (key, x, y, w, h, value)
 PROMO_RECTS = []         # (piece, x, y, w, h)
 
 
-def set_size(w, h):
-    global W, H, CELL, BX, BY, BOARD, PORTRAIT, UI
-    W, H = float(w), float(h)
-    PORTRAIT = H > W * 1.05
-    if PORTRAIT:
-        # board across the top, controls underneath
-        BOARD = min(W - 24.0, H * 0.56)
-        CELL = BOARD / 8.0
-        BX = (W - BOARD) / 2.0
-        BY = max(56.0, H * 0.075)
-    else:
-        BOARD = min(H - 96.0, W * 0.62)
-        CELL = BOARD / 8.0
-        BX = (W - BOARD) / 2.0
-        BY = (H - BOARD) / 2.0 - 8.0
-    UI = max(0.75, min(1.5, min(W, H) / 560.0))
-
-
 def set_dpr(d):
     global dpr
     dpr = float(d)
@@ -1317,23 +1300,26 @@ def draw_play():
     ctx.drawImage(_paint_board(), 0, 0, W, H)
 
     # the last move, and the square the player has picked
+    # where the last move went: a soft blue wash
     if last_move:
         for sq_i in last_move:
             x, y = _xy(sq_i)
-            ctx.globalAlpha = 0.35
+            ctx.globalAlpha = 0.28
             ctx.fillStyle = th["last"]
             ctx.fillRect(x, y, CELL, CELL)
             ctx.globalAlpha = 1.0
 
+    # the piece you picked: a green ring, not a green square, so the piece
+    # and the square underneath both stay readable
     if selected >= 0:
         x, y = _xy(selected)
-        ctx.globalAlpha = 0.45
+        ctx.globalAlpha = 0.22
         ctx.fillStyle = th["sel"]
         ctx.fillRect(x, y, CELL, CELL)
         ctx.globalAlpha = 1.0
         ctx.strokeStyle = th["sel"]
-        ctx.lineWidth = max(2.0, CELL * 0.06)
-        ctx.strokeRect(x + 1, y + 1, CELL - 2, CELL - 2)
+        ctx.lineWidth = max(2.5, CELL * 0.075)
+        ctx.strokeRect(x + 2, y + 2, CELL - 4, CELL - 4)
 
     # king in check gets a red wash
     if not result and in_check(board, turn):
@@ -1379,17 +1365,15 @@ def draw_play():
     # captured pieces, along the top and bottom edge of the board
     _draw_captures()
 
-    # the strip under the board
-    strip_y = BY + BOARD + CELL * 0.55 if PORTRAIT else BY + BOARD + CELL * 0.30
-    _txt(_level_name(), BX + (CELL * 4 if PORTRAIT else 0),
-         strip_y + (20 * UI if PORTRAIT else 18 * UI),
-         max(9, 12 * UI), "#efe4d4", align="center", weight="600")
+    # the strip under the board, always inside the canvas
+    strip_y = BY + BOARD + CELL * 0.55
+    text_y = min(strip_y, H - 11 * UI)
+    _txt(_level_name(), BX + CELL * 0.2, text_y,
+         max(9, 12 * UI), "#efe4d4", align="left", weight="700")
     turn_no = max(1, (len(move_log) // 2) + 1)
     who = "White" if turn == "w" else "Black"
-    _txt("%d. %s's move" % (turn_no, who),
-         BX + BOARD if PORTRAIT else BX + BOARD,
-         strip_y + (20 * UI if PORTRAIT else 18 * UI),
-         max(9, 12 * UI), "#e8dcc8", align="right", weight="600")
+    _txt("%d. %s's move" % (turn_no, who), BX + BOARD, text_y,
+         max(9, 12 * UI), "#e8dcc8", align="right", weight="700")
 
     # the buttons
     _btn(BTN_MENU, _icon_menu, False)
@@ -1415,14 +1399,19 @@ def draw_play():
 
 
 def _draw_captures():
-    """Small pieces along the edge, the way the reference shows them."""
-    s = CELL * 0.44
+    """
+    Small pieces along the edge. What White has taken are Black's pieces, so
+    they are drawn dark; what Black has taken are White's, so they are drawn
+    pale. The strip sits outside the frame so it never covers a square.
+    """
+    s = CELL * 0.34
+    gap = s * 0.82
     if captured_by_white:
         for i, p in enumerate(captured_by_white[-8:]):
-            _draw_piece(p.upper(), BX + s * 0.7 + i * s * 0.86, BY - CELL * 0.13, s)
+            _draw_piece(p.lower(), BX + s * 0.5 + i * gap, BY - CELL * 0.26, s)
     if captured_by_black:
         for i, p in enumerate(captured_by_black[-8:]):
-            _draw_piece(p.lower(), BX + s * 0.7 + i * s * 0.86, BY + BOARD + CELL * 0.13, s)
+            _draw_piece(p.upper(), BX + s * 0.5 + i * gap, BY + BOARD + CELL * 0.26, s)
 
 
 def _draw_promotion():
