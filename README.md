@@ -364,4 +364,26 @@ name, that it is free, and that it runs in a browser.
 Indexing usually takes a few days. Bing has the same flow at
 [Bing Webmaster Tools](https://www.bing.com/webmasters).
 
+## Accounts
+
+Every page carries a **Sign in** chip in its top bar. Signing in with Google
+gives you a profile page that keeps your record:
+
+| | |
+|---|---|
+| `auth.js` | The shared module: sign in, sign out, and the profile record |
+| `profile.html` | Your games, wins, win rate and streaks, plus a per-game breakdown |
+| `database.rules.json` | In the repo root: the rules for both the rooms and the profiles |
+
+Signing in is **optional for playing** and **required for online rooms** - an
+account is what keeps your seat yours if the page reloads.
+
+The profile lives in the Realtime Database at `users/{uid}` and only you can
+read or write it. Two steps are needed in the Firebase console before sign-in
+works:
+
+1. **Authentication -> Sign-in method -> Google -> Enable**
+2. **Authentication -> Settings -> Authorized domains -> add** `bajrangteam.github.io`
+
+`games/ludo/SETUP.md` walks through both.
 

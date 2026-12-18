@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b18">
+  <title>Your profile - Khelo</title>
+  <meta name="description" content="Your Khelo profile: the games you have played, the ones you won, and the streak you are on.">
+  <link rel="canonical" href="https://bajrangteam.github.io/khelo/profile.html">
+  <meta name="robots" content="noindex,follow">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="shortcut icon" href="favicon-48.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="glow" aria-hidden="true"></div>
+
+  <header class="top">
+    <a class="brand" href="./"><span class="mark">K</span>KHELO</a>
+    <div class="top-right">
+      <a class="pill" href="./">All games</a>
+      <div id="auth-slot"></div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="who" class="profile-head">
+      <div id="avatar" class="profile-avatar">?</div>
+      <div>
+        <h1 id="pname">Not signed in</h1>
+        <p id="pmail" class="lede">Sign in with Google to keep your record.</p>
+      </div>
+    </section>
+
+    <section id="signed-out" class="profile-card" hidden>
+      <h2>Sign in to keep a record</h2>
+      <p class="lede">
+        Your games, wins and streaks are saved to your Google account, so they
+        follow you to another phone or laptop. Nothing is posted anywhere.
+      </p>
+      <button id="signin" class="btn-primary" type="button">Sign in with Google</button>
+      <p id="err" class="profile-err" hidden></p>
+    </section>
+
+    <section id="signed-in" hidden>
+      <div class="stat-grid">
+        <div class="stat-tile"><span>Games</span><strong id="s-games">0</strong></div>
+        <div class="stat-tile"><span>Won</span><strong id="s-wins">0</strong></div>
+        <div class="stat-tile"><span>Win rate</span><strong id="s-rate">0%</strong></div>
+        <div class="stat-tile"><span>Streak</span><strong id="s-streak">0</strong></div>
+        <div class="stat-tile"><span>Best streak</span><strong id="s-best">0</strong></div>
+      </div>
+
+      <h2 class="profile-h2">By game</h2>
+      <div id="bygame" class="by-game"></div>
+
+      <div class="profile-actions">
+        <a class="btn-ghost" href="./">Back to the games</a>
+        <button id="signout" class="btn-ghost" type="button">Sign out</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Built with Python, Pyodide and a lot of coffee.</span>
+    <span class="foot-dot">&#9679;</span>
+    <span>Everything runs on your device.</span>
+  </footer>
+
+  <script type="module">
+    import { init, user, onAuth, signIn, signOutUser, loadProfile, mountChip }
+      from "./auth.js";
+
+    mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
+
+    const $ = (id) => document.getElementById(id);
+    const NAMES = { ludo: "Khelo Ludo", battle: "Khelo Battleground", puzzle: "Khelo Puzzles",
+                    word: "Khelo Word", fly: "Khelo Fly", hillclimb: "Khelo Climb" };
+    const LOCAL = { ludo: "khelo_ludo_stats", battle: "khelo_battle_stats" };
+
+    function localStats(game) {
+      try {
+        const raw = localStorage.getItem(LOCAL[game]);
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) { return null; }
+    }
+
+    function paint(u) {
+      const out = $("signed-out"), inn = $("signed-in");
+      if (!u) {
+        $("pname").textContent = "Not signed in";
+        $("pmail").textContent = "Sign in with Google to keep your record.";
+        $("avatar").textContent = "?";
+        out.hidden = false;
+        inn.hidden = true;
+        return;
+      }
+      $("pname").textContent = u.displayName || "Player";
+      $("pmail").textContent = u.email || "";
+      const av = $("avatar");
+      av.innerHTML = "";
+      if (u.photoURL) {
+        const img = document.createElement("img");
+        img.src = u.photoURL;
+        img.alt = "";
+        img.referrerPolicy = "no-referrer";
+        av.appendChild(img);
+      } else {
+        av.textContent = (u.displayName || "P").charAt(0).toUpperCase();
+      }
+      out.hidden = true;
+      inn.hidden = false;
+      loadProfile().then(showStats).catch(() => showStats(null));
+    }
+
+    function showStats(p) {
+      const s = (p && p.stats) || {};
+      const by = s.byGame || {};
+
+      // anything saved on this device counts too, so the page is not empty
+      // for someone who has been playing without an account
+      Object.keys(LOCAL).forEach((g) => {
+        const l = localStats(g);
+        if (!l) return;
+        const cur = by[g] || { games: 0, wins: 0, streak: 0, best: 0 };
+        if ((l.games || 0) > (cur.games || 0)) by[g] = l;
+      });
+
+      const keys = Object.keys(by);
+      const games = keys.reduce((n, k) => n + (by[k].games || 0), 0);
+      const wins = keys.reduce((n, k) => n + (by[k].wins || 0), 0);
+      const best = keys.reduce((n, k) => Math.max(n, by[k].best || 0), 0);
+
+      $("s-games").textContent = games;
+      $("s-wins").textContent = wins;
+      $("s-rate").textContent = games ? Math.round(100 * wins / games) + "%" : "0%";
+      $("s-streak").textContent = s.streak || 0;
+      $("s-best").textContent = Math.max(best, s.best || 0);
+
+      const box = $("bygame");
+      box.innerHTML = "";
+      if (!keys.length) {
+        box.innerHTML = '<p class="lede">No finished games yet. Go and play one.</p>';
+        return;
+      }
+      keys.sort((a, b) => (by[b].games || 0) - (by[a].games || 0)).forEach((k) => {
+        const g = by[k];
+        const row = document.createElement("div");
+        row.className = "by-row";
+        const w = g.games ? Math.round(100 * g.wins / g.games) : 0;
+        row.innerHTML =
+          '<span class="by-name">' + (NAMES[k] || k) + '</span>' +
+          '<span class="by-bar"><i style="width:' + w + '%"></i></span>' +
+          '<span class="by-num">' + g.wins + '/' + g.games + '</span>';
+        box.appendChild(row);
+      });
+    }
+
+    $("signin").addEventListener("click", async () => {
+      const b = $("signin");
+      b.disabled = true;
+      b.textContent = "Signing in…";
+      $("err").hidden = true;
+      try {
+        await signIn();
+      } catch (e) {
+        $("err").textContent = e.message;
+        $("err").hidden = false;
+      }
+      b.disabled = false;
+      b.textContent = "Sign in with Google";
+    });
+
+    $("signout").addEventListener("click", () => signOutUser());
+
+    onAuth(paint);
+    // a quiet failure here is fine - the error shows when they actually try
+    init().catch(() => {});
+    paint(user());
+  </script>
+</body>
+</html>

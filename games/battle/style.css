@@ -278,3 +278,44 @@ html.fs-on #hud { border-radius: 0; }
 .mp-code { cursor: pointer; user-select: none; }
 .mp-code:active { opacity: 0.7; }
 .mp-sep { height: 1px; background: rgba(150, 180, 240, 0.18); margin: 4px 0; }
+
+/* ---------------- sign in / profile chip ---------------- */
+.auth-slot { flex: 0 0 auto; display: flex; align-items: center; }
+
+.auth-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 5px;
+  border-radius: 999px;
+  border: 1px solid rgba(140, 180, 255, 0.22);
+  background: rgba(18, 28, 56, 0.75);
+  color: #eaf2ff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.auth-chip:hover { border-color: rgba(140, 190, 255, 0.5); background: rgba(28, 42, 78, 0.9); }
+.auth-signin { padding: 6px 13px; }
+
+.auth-avatar { width: 22px; height: 22px; border-radius: 50%; display: block; object-fit: cover; }
+
+.auth-initial {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(160deg, #7fe3ff, #3b8bff);
+  color: #06101f;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.auth-name { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 420px) { .auth-name { display: none; } }

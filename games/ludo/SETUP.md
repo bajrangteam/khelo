@@ -28,7 +28,18 @@ What they do:
 - **A room can be created by anyone**, but only its host may rewrite the room
   as a whole (including deleting it when they leave).
 
-## 3. Turn on anonymous sign-in
+## 3. Turn on sign-in
+
+The site signs people in with **Google**, and the room rules need a signed-in
+client, so this step is what makes multiplayer work at all.
+
+**Build -> Authentication -> Get started -> Sign-in method -> Google -> Enable.**
+Pick a support email and save. Nothing else to fill in.
+
+Anonymous sign-in is also worth turning on: it is the fallback for anyone who
+does not want to use their Google account, and it keeps the older flow working.
+
+
 
 **Build -> Authentication -> Get started -> Sign-in method -> Anonymous ->
 Enable.**

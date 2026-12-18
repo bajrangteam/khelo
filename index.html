@@ -47,8 +47,8 @@
   <header class="top">
     <a class="brand" href="./"><span class="mark">K</span>KHELO</a>
     <div class="top-right">
-      <span class="pill">6 games</span>
-      <span class="pill hide-sm">No installs</span>
+      <span class="pill hide-sm">6 games</span>
+      <div id="auth-slot"></div>
     </div>
   </header>
 
@@ -182,6 +182,11 @@
     <span class="foot-dot">&#9679;</span>
     <span>Everything runs on your device.</span>
   </footer>
+
+  <script type="module">
+    import { mountChip } from "./auth.js";
+    mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
+  </script>
 
   <script>
     (function () {

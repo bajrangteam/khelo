@@ -565,6 +565,10 @@ def record_result():
         else:
             stats["best_place"] = min(stats["best_place"], int(placement))
     _save_stats()
+    try:
+        js.recordGame("battle", result == "win")
+    except Exception:
+        pass
 look_dx = 0.0
 look_dy = 0.0
 firing = False

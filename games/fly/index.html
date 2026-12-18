@@ -34,6 +34,7 @@
   <main class="stage">
     <div class="bar">
       <a class="ctrl home" href="../../" title="All games" aria-label="All games">&#8962;</a>
+      <div id="auth-slot" class="auth-slot"></div>
       <span class="grow"></span>
       <button id="mute" class="ctrl" type="button" aria-pressed="false" title="Toggle sound" aria-label="Toggle sound">
         <span id="mute-icon" aria-hidden="true">&#128266;</span>
@@ -219,6 +220,12 @@
         "Could not start the game: " + err;
       console.error(err);
     });
+  </script>
+
+  <script type="module">
+    import { mountChip } from "../../auth.js";
+    mountChip(document.getElementById("auth-slot"),
+              { link: "../../profile.html" });
   </script>
 </body>
 </html>

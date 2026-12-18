@@ -558,6 +558,10 @@ def _bump_stats(won):
     else:
         STATS["streak"] = 0
     _save_stats()
+    try:
+        js.recordGame("ludo", bool(won))
+    except Exception:
+        pass
 
 
 def _save_stats():
