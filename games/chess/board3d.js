@@ -589,6 +589,11 @@ export const PIECE_SETS = [
   { name: "Bold",     w: 0xf8f4e6, b: 0x15181c, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
   { name: "Mono",     w: 0xd8d8d8, b: 0x2a2a2a, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
   { name: "Shadow",   w: 0xfdfaf2, b: 0x1a1d21, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
+  { name: "Pixel",    w: 0xf0e2c2, b: 0x23262b, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
+  { name: "Letter",   w: 0xf2e4c4, b: 0x1d2024, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
+  { name: "Shapes",   w: 0xefe0bd, b: 0x22252a, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
+  { name: "Papercut", w: 0xf6e9cc, b: 0x26292e, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
+  { name: "Neon",     w: 0xeafff4, b: 0x0f1620, wr: 0.5, br: 0.5, wc: 0.0, bc: 0.0 },
 ];
 
 let pieceSet = 0;

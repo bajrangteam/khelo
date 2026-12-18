@@ -698,6 +698,11 @@ PIECE_SETS = [
     {"name": "Bold",     "kind": "2d", "w": "#f2ddb4", "b": "#141619"},
     {"name": "Mono",     "kind": "2d", "w": "#e4d8c2", "b": "#33363b"},
     {"name": "Shadow",   "kind": "2d", "w": "#f6e7c8", "b": "#181b1f"},
+    {"name": "Pixel",    "kind": "2d", "w": "#f0e2c2", "b": "#23262b"},
+    {"name": "Letter",   "kind": "2d", "w": "#f2e4c4", "b": "#1d2024"},
+    {"name": "Shapes",   "kind": "2d", "w": "#efe0bd", "b": "#22252a"},
+    {"name": "Papercut", "kind": "2d", "w": "#f6e9cc", "b": "#26292e"},
+    {"name": "Neon",     "kind": "2d", "w": "#eafff4", "b": "#0f1620"},
 ]
 
 PIECE_SWATCH = [(x["w"], x["b"]) for x in PIECE_SETS]
@@ -1515,6 +1520,52 @@ def _draw_2d_board():
     return x0, y0, x0 + size, y0 + size
 
 
+def _shape_piece(p, cx, cy, r, fill, edge):
+    """The Shapes set: a plain geometric mark per piece, no silhouette."""
+    ctx.save()
+    ctx.fillStyle = fill
+    ctx.strokeStyle = edge
+    ctx.lineWidth = max(1.8, r * 0.22)
+    k = p.upper()
+    ctx.beginPath()
+    if k == "P":
+        ctx.arc(cx, cy, r * 0.62, 0, 6.2832)
+    elif k == "R":
+        ctx.rect(cx - r * 0.68, cy - r * 0.68, r * 1.36, r * 1.36)
+    elif k == "N":
+        ctx.moveTo(cx - r * 0.75, cy + r * 0.62)
+        ctx.lineTo(cx + r * 0.75, cy + r * 0.62)
+        ctx.lineTo(cx, cy - r * 0.82)
+        ctx.closePath()
+    elif k == "B":
+        ctx.moveTo(cx, cy - r * 0.88)
+        ctx.lineTo(cx + r * 0.66, cy)
+        ctx.lineTo(cx, cy + r * 0.88)
+        ctx.lineTo(cx - r * 0.66, cy)
+        ctx.closePath()
+    elif k == "Q":
+        for i in range(5):
+            a = -1.5708 + i * 2.5133
+            ax = cx + math.cos(a) * r * 0.86
+            ay = cy + math.sin(a) * r * 0.86
+            if i == 0:
+                ctx.moveTo(ax, ay)
+            else:
+                ctx.lineTo(ax, ay)
+        for i in range(5):
+            a = -1.5708 + 0.6283 + i * 2.5133
+            ax = cx + math.cos(a) * r * 0.36
+            ay = cy + math.sin(a) * r * 0.36
+            ctx.lineTo(ax, ay)
+        ctx.closePath()
+    else:  # king
+        ctx.rect(cx - r * 0.20, cy - r * 0.88, r * 0.40, r * 1.76)
+        ctx.rect(cx - r * 0.80, cy - r * 0.30, r * 1.60, r * 0.40)
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+
+
 def _flat_piece(p, cx, cy, cell, st):
     """One flat piece, drawn in the style of the chosen set."""
     white = p.isupper()
@@ -1552,6 +1603,54 @@ def _flat_piece(p, cx, cy, cell, st):
         ctx.strokeStyle = edge
         ctx.strokeText(g, cx, cy)
         return
+    if name == "Pixel":
+        # chunky and square, the way the pixel set on a chess site looks
+        ctx.lineJoin = "miter"
+        ctx.miterLimit = 2
+        ctx.lineWidth = max(3.0, cell * 0.11)
+        ctx.strokeStyle = edge
+        ctx.strokeText(g, cx, cy)
+        ctx.fillStyle = fill
+        ctx.fillText(g, cx, cy)
+        return
+    if name == "Letter":
+        letter = p.upper()
+        ctx.font = "800 %dpx %s" % (int(cell * 0.62), FONT)
+        ctx.lineWidth = max(2.0, cell * 0.05)
+        ctx.strokeStyle = edge
+        ctx.strokeText(letter, cx, cy)
+        ctx.fillStyle = fill
+        ctx.fillText(letter, cx, cy)
+        return
+    if name == "Shapes":
+        _shape_piece(p, cx, cy, cell * 0.34, fill, edge)
+        return
+    if name == "Papercut":
+        # a darker copy set behind, so it reads as cut paper
+        ctx.save()
+        ctx.globalAlpha = 0.55
+        ctx.fillStyle = "#000000"
+        ctx.fillText(g, cx + cell * 0.035, cy + cell * 0.035)
+        ctx.restore()
+        ctx.lineWidth = max(1.8, cell * 0.04)
+        ctx.strokeStyle = edge
+        ctx.strokeText(g, cx, cy)
+        ctx.fillStyle = fill
+        ctx.fillText(g, cx, cy)
+        return
+    if name == "Neon":
+        ctx.save()
+        ctx.shadowColor = "#5cf2b0" if white else "#5cb8f2"
+        ctx.shadowBlur = cell * 0.22
+        ctx.lineWidth = max(2.2, cell * 0.05)
+        ctx.strokeStyle = "#5cf2b0" if white else "#5cb8f2"
+        ctx.strokeText(g, cx, cy)
+        ctx.shadowBlur = 0
+        ctx.fillStyle = fill
+        ctx.fillText(g, cx, cy)
+        ctx.restore()
+        return
+
     # Solid and Bold: an edge first, then the colour
     ctx.lineWidth = max(2.0, cell * (0.075 if name == "Bold" else 0.05))
     ctx.strokeStyle = edge
@@ -2150,6 +2249,9 @@ def tap(x, y):
         for (kind, idx, rx, ry, rw, rh) in LOOK_ROWS:
             if not (rx <= x <= rx + rw and ry <= y <= ry + rh):
                 continue
+            if kind == "close":
+                globals()["look_open"] = False
+                return
             if kind == "board":
                 globals()["theme"] = idx
             elif kind == "piece":
@@ -2747,8 +2849,12 @@ def _draw_look_panel(l, t, r, b):
             stroke="rgba(255,235,210,0.16)")
         _flat_piece("k", x + row_h * 0.42, yy + row_h / 2, row_h * 0.74, st)
         _flat_piece("K", x + row_h * 0.95, yy + row_h / 2, row_h * 0.74, st)
-        _txt(st["name"], x + w2 * 0.64, yy + row_h / 2, max(7, row_h * 0.25),
+        _txt(st["name"], x + w2 * 0.60, yy + row_h * 0.38, max(7, row_h * 0.24),
              "#e8ddcc", align="left", weight="700")
+        _txt("3D" if st["kind"] == "3d" else "2D",
+             x + w2 * 0.60, yy + row_h * 0.76, max(8, row_h * 0.24),
+             "#7f9a7f" if st["kind"] == "3d" else "#c9a06a",
+             align="left", weight="800")
         if i == piece_style:
             ctx.strokeStyle = "#2fa84f"
             ctx.lineWidth = 2
@@ -2791,57 +2897,27 @@ def _icon_undo(x, y, s, colour="#f3e9da"):
 
 
 def _icon_restart(x, y, s, colour="#f3e9da"):
-    """A fresh start: a circle with a gap and an arrow head."""
+    """
+    A new game: a flag on a pole. It used to be a second circular arrow, which
+    read as a duplicate of undo.
+    """
     ctx.save()
     ctx.strokeStyle = colour
-    ctx.lineWidth = max(1.8, s * 0.17)
+    ctx.fillStyle = colour
+    ctx.lineWidth = max(1.8, s * 0.15)
     ctx.lineCap = "round"
     ctx.beginPath()
-    ctx.arc(x, y, s * 0.56, -1.15, 4.55)
+    ctx.moveTo(x - s * 0.42, y - s * 0.72)
+    ctx.lineTo(x - s * 0.42, y + s * 0.74)
     ctx.stroke()
-    # the head, at the top right where the circle stops
-    ax = x + math.cos(-1.15) * s * 0.56
-    ay = y + math.sin(-1.15) * s * 0.56
     ctx.beginPath()
-    ctx.moveTo(ax + s * 0.02, ay - s * 0.26)
-    ctx.lineTo(ax + s * 0.26, ay + s * 0.04)
-    ctx.lineTo(ax - s * 0.04, ay + s * 0.20)
+    ctx.moveTo(x - s * 0.42, y - s * 0.68)
+    ctx.lineTo(x + s * 0.62, y - s * 0.46)
+    ctx.lineTo(x + s * 0.30, y - s * 0.26)
+    ctx.lineTo(x + s * 0.62, y - s * 0.06)
+    ctx.lineTo(x - s * 0.42, y + s * 0.16)
     ctx.closePath()
-    ctx.fillStyle = colour
     ctx.fill()
-    ctx.restore()
-
-
-def _icon_bulb(x, y, s, colour="#f3e9da"):
-    """A hint: a light bulb with a filament, not a plain circle."""
-    ctx.save()
-    ctx.strokeStyle = colour
-    ctx.fillStyle = colour
-    ctx.lineWidth = max(1.5, s * 0.13)
-    ctx.lineCap = "round"
-    # the glass
-    ctx.beginPath()
-    ctx.arc(x, y - s * 0.10, s * 0.42, 0, 6.2832)
-    ctx.stroke()
-    # the neck and the base
-    ctx.beginPath()
-    ctx.moveTo(x - s * 0.16, y + s * 0.26)
-    ctx.lineTo(x - s * 0.16, y + s * 0.42)
-    ctx.moveTo(x + s * 0.16, y + s * 0.26)
-    ctx.lineTo(x + s * 0.16, y + s * 0.42)
-    ctx.stroke()
-    ctx.beginPath()
-    ctx.moveTo(x - s * 0.20, y + s * 0.48)
-    ctx.lineTo(x + s * 0.20, y + s * 0.48)
-    ctx.stroke()
-    # the filament
-    ctx.beginPath()
-    ctx.moveTo(x - s * 0.12, y + s * 0.02)
-    ctx.lineTo(x - s * 0.04, y - s * 0.16)
-    ctx.lineTo(x + s * 0.04, y + s * 0.02)
-    ctx.lineTo(x + s * 0.12, y - s * 0.16)
-    ctx.lineWidth = max(1.2, s * 0.09)
-    ctx.stroke()
     ctx.restore()
 
 
