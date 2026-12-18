@@ -400,6 +400,11 @@ export async function init(canvas, cssW, cssH, dpr) {
   boardPlane.obj = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   resize(W, H, DPR);
+  try {
+    await loadModels();
+  } catch (e) {
+    modelsReady = false;      // the turned profiles are still there
+  }
   return true;
 }
 
@@ -429,9 +434,50 @@ export function resize(cssW, cssH, dpr) {
 const PROTOS = {};
 const PIECE_SCALE = 1.32;
 
+// The real models, when they have loaded. They come from a CC0 Staunton set
+// (OpenGameArt, via jonradoff/chessmata), so they are proper sculpted pieces
+// rather than my turned profiles. The profiles stay as the fallback.
+const MODELS = {};
+let modelsReady = false;
+const MODEL_FILES = { p: "pawn", r: "rook", n: "knight", b: "bishop", q: "queen", k: "king" };
+
 function proto(kind) {
+  if (modelsReady && MODELS[kind]) return MODELS[kind];
   if (!PROTOS[kind]) PROTOS[kind] = buildPiece(kind);
   return PROTOS[kind];
+}
+
+async function loadModels() {
+  const { GLTFLoader } = await import(
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js");
+  const loader = new GLTFLoader();
+  const raw = {};
+  for (const kind of Object.keys(MODEL_FILES)) {
+    const g = await loader.loadAsync("./models/" + MODEL_FILES[kind] + ".glb");
+    raw[kind] = g.scene;
+  }
+  // The files are in metres. Measure the king and scale the whole set so the
+  // king stands one square tall, which keeps their real proportions.
+  const box = new THREE.Box3().setFromObject(raw.k);
+  const kingH = box.max.y - box.min.y;
+  const k = 1.0 / kingH;
+  for (const kind of Object.keys(raw)) {
+    const obj = raw[kind];
+    const b = new THREE.Box3().setFromObject(obj);
+    const c = new THREE.Vector3();
+    b.getCenter(c);
+    // centre it on the square and put its foot on the board
+    obj.position.set(-c.x, -b.min.y, -c.z);
+    const wrap = new THREE.Group();
+    wrap.add(obj);
+    wrap.scale.setScalar(k);
+    // remember the normalising scale: the board sets its own scale on the
+    // clone, and without this it would throw the normalising away
+    wrap.userData.baseScale = k;
+    wrap.userData.height = (b.max.y - b.min.y) * k;
+    MODELS[kind] = wrap;
+  }
+  modelsReady = true;
 }
 
 /**
@@ -463,12 +509,15 @@ export function render(boardString, key) {
     const f = i % 8, r = Math.floor(i / 8);
     mesh.position.set((f - 3.5) * SQ, 0, (r - 3.5) * SQ);
     if (kind === "n") {
-      // a real knight's head is carved leaning back; that also turns its face
-      // towards whoever is looking at the board
-      mesh.rotation.x = colour === "w" ? -0.26 : 0.26;
+      // knights face each other across the board
       mesh.rotation.y = colour === "w" ? 0 : Math.PI;
     }
-    mesh.scale.setScalar(PIECE_SCALE * HEIGHTS[kind] / HEIGHTS["k"]);
+    if (modelsReady) {
+      const base = mesh.userData.baseScale || 1;
+      mesh.scale.setScalar(base * PIECE_SCALE * 1.06);
+    } else {
+      mesh.scale.setScalar(PIECE_SCALE * HEIGHTS[kind] / HEIGHTS["k"]);
+    }
     // scale about the foot, not the middle
     mesh.position.y = 0;
     piecesGroup.add(mesh);

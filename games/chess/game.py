@@ -54,6 +54,7 @@ view = "horiz"                  # horiz | vert
 theme = 0                       # index into BOARDS
 piece_style = 0                 # index into PIECE_SETS
 coords_on = True
+view_2d = False                 # flat board instead of the 3D one
 highlight_last = True
 show_moves = True
 set_tab = "boards"              # boards | pieces | game
@@ -921,6 +922,16 @@ def _piece_pos(sq):
 
 def _sq_at(x, y):
     """Which square is under a finger."""
+    if view_2d:
+        size = min(W - 40, H - 150)
+        cell = size / 8.0
+        x0 = (W - size) / 2.0
+        y0 = max(30.0, (H - size) / 2.0 - 20.0)
+        f = int((x - x0) // cell)
+        r = int((y - y0) // cell)
+        if 0 <= f < 8 and 0 <= r < 8:
+            return r * 8 + f
+        return -1
     b3 = _b3()
     if b3 is not None:
         try:
@@ -1326,7 +1337,12 @@ def _paint_board():
 # ---------------------------------------------------------------------------
 
 def _board_bounds():
-    """Where the board actually is on screen, from the 3D projection."""
+    """Where the board actually is on screen."""
+    if view_2d:
+        size = min(W - 40, H - 150)
+        x0 = (W - size) / 2.0
+        y0 = max(30.0, (H - size) / 2.0 - 20.0)
+        return x0, y0, x0 + size, y0 + size
     xs = []
     ys = []
     for sq in (0, 7, 56, 63):
@@ -1397,20 +1413,99 @@ def _stroke_quad(pts, colour, width):
     ctx.stroke()
 
 
+GLYPH = {"K": "\u265a", "Q": "\u265b", "R": "\u265c", "B": "\u265d",
+         "N": "\u265e", "P": "\u265f", "k": "\u265a", "q": "\u265b",
+         "r": "\u265c", "b": "\u265d", "n": "\u265e", "p": "\u265f"}
+
+
+def _draw_2d_board():
+    """A flat board, the way a chess site shows it when you turn 3D off."""
+    th = BOARDS[max(0, min(len(BOARDS) - 1, theme))]
+    ctx.fillStyle = th["frame"]
+    ctx.fillRect(0, 0, W, H)
+
+    size = min(W - 40, H - 150)
+    cell = size / 8.0
+    x0 = (W - size) / 2.0
+    y0 = max(30.0, (H - size) / 2.0 - 20.0)
+
+    for r in range(8):
+        for f in range(8):
+            ctx.fillStyle = th["light"] if (r + f) % 2 == 0 else th["dark"]
+            ctx.fillRect(x0 + f * cell, y0 + r * cell, cell + 0.5, cell + 0.5)
+
+    if highlight_last and last_move:
+        for sq in last_move:
+            f, r = _filerank(sq)
+            ctx.globalAlpha = 0.35
+            ctx.fillStyle = "#3fa9e0"
+            ctx.fillRect(x0 + f * cell, y0 + r * cell, cell, cell)
+            ctx.globalAlpha = 1.0
+
+    if selected >= 0:
+        f, r = _filerank(selected)
+        ctx.strokeStyle = "#d9534f" if not legal_for_selected else "#2fa84f"
+        ctx.lineWidth = max(2.5, cell * 0.08)
+        ctx.strokeRect(x0 + f * cell + 2, y0 + r * cell + 2, cell - 4, cell - 4)
+
+    if show_moves:
+        for mv in legal_for_selected:
+            f, r = _filerank(mv[1])
+            cx = x0 + (f + 0.5) * cell
+            cy = y0 + (r + 0.5) * cell
+            ctx.beginPath()
+            ctx.arc(cx, cy, cell * 0.16, 0, 6.2832)
+            ctx.fillStyle = "rgba(40,170,80,0.85)"
+            ctx.fill()
+
+    for i, p in enumerate(board):
+        if p == ".":
+            continue
+        f, r = _filerank(i)
+        cx = x0 + (f + 0.5) * cell
+        cy = y0 + (r + 0.5) * cell
+        ctx.font = "%dpx serif" % int(cell * 0.82)
+        ctx.textAlign = "center"
+        ctx.textBaseline = "middle"
+        g = GLYPH.get(p, "?")
+        # a dark edge first, then the colour, so a pale piece still reads on a
+        # pale square
+        ctx.lineWidth = max(2.0, cell * 0.055)
+        ctx.strokeStyle = "#2b1d12" if p.isupper() else "#0d0f11"
+        ctx.strokeText(g, cx, cy)
+        ctx.fillStyle = "#fdfaf2" if p.isupper() else "#20242a"
+        ctx.fillText(g, cx, cy)
+
+    if coords_on:
+        ctx.font = "600 %dpx %s" % (max(9, int(cell * 0.22)), FONT)
+        ctx.fillStyle = "rgba(240,230,215,0.85)"
+        ctx.textAlign = "center"
+        for f in range(8):
+            ctx.fillText("ABCDEFGH"[f], x0 + (f + 0.5) * cell, y0 + size + cell * 0.28)
+        ctx.textAlign = "right"
+        for r in range(8):
+            ctx.fillText(str(8 - r), x0 - cell * 0.16, y0 + (r + 0.5) * cell)
+
+    return x0, y0, x0 + size, y0 + size
+
+
 def draw_play():
     _side_buttons()
     th = _theme()
-    img = _board_image()
-    ctx.drawImage(img if img is not None else _paint_board(), 0, 0, W, H)
+    img = None if view_2d else _board_image()
+    if view_2d:
+        _draw_2d_board()
+    else:
+        ctx.drawImage(img if img is not None else _paint_board(), 0, 0, W, H)
 
     # the last move: a soft blue wash
-    if last_move and highlight_last:
+    if last_move and highlight_last and not view_2d:
         for sq_i in last_move:
             _fill_quad(_quad(sq_i), th["last"], 0.28)
 
     # the piece you picked: a green ring, so the piece stays readable
     stuck = False
-    if selected >= 0:
+    if selected >= 0 and not view_2d:
         pts = _quad(selected)
         stuck = not legal_for_selected
         ring = "#d9534f" if stuck else th["sel"]
@@ -1424,7 +1519,7 @@ def draw_play():
             _fill_quad(_quad(k), "#e8453c", 0.45)
 
     # where the selected piece may go
-    for mv in (legal_for_selected if show_moves else []):
+    for mv in (legal_for_selected if (show_moves and not view_2d) else []):
         pts = _quad(mv[1])
         cx = (pts[0][0] + pts[2][0]) / 2.0
         cy = (pts[0][1] + pts[2][1]) / 2.0
@@ -1449,7 +1544,7 @@ def draw_play():
             _stroke_quad(_quad(sq_i), "rgba(90,200,255,0.95)", max(2.0, CELL * 0.07))
 
     # the pieces come with the 3D render; the flat ones are only a fallback
-    if img is None:
+    if img is None and not view_2d:
         for i, p in enumerate(board):
             if p == ".":
                 continue
@@ -1752,11 +1847,12 @@ def draw_settings():
 
     else:
         # the switches that actually change how the game reads
-        rows = [("coords", "Coordinates on the board", coords_on),
+        rows = [("view3d", "3D board", not view_2d),
+                ("coords", "Coordinates on the board", coords_on),
                 ("last", "Highlight the last move", highlight_last),
                 ("moves", "Show the moves of a piece", show_moves)]
-        ry = grid_y + max(10.0, H * 0.02)
-        rh = max(46.0, H * 0.10)
+        ry = grid_y + max(8.0, H * 0.015)
+        rh = max(38.0, H * 0.075)
         for key, label, on in rows:
             _txt(label, pad + W * 0.02, ry + rh / 2, max(10, rh * 0.28),
                  "#f3ead9", align="left", weight="600")
@@ -1833,14 +1929,14 @@ def _save_prefs():
             "theme": theme, "view": view, "sounds": sounds_on,
             "side": player_side, "helper": helper_on, "level": level,
             "pieces": piece_style, "coords": coords_on,
-            "last": highlight_last, "moves": show_moves}))
+            "last": highlight_last, "moves": show_moves, "flat": view_2d}))
     except Exception:
         pass
 
 
 def _load_prefs():
     global theme, view, sounds_on, player_side, helper_on, level
-    global piece_style, coords_on, highlight_last, show_moves
+    global piece_style, coords_on, highlight_last, show_moves, view_2d
     if not JS:
         return
     try:
@@ -1858,6 +1954,7 @@ def _load_prefs():
         coords_on = bool(d.get("coords", True))
         highlight_last = bool(d.get("last", True))
         show_moves = bool(d.get("moves", True))
+        view_2d = bool(d.get("flat", False))
     except Exception:
         pass
 
@@ -1900,6 +1997,8 @@ def tap(x, y):
                     globals()["theme"] = int(key[6:])
                 elif key.startswith("piece:"):
                     globals()["piece_style"] = int(key[6:])
+                elif key == "view3d":
+                    globals()["view_2d"] = not view_2d
                 elif key == "coords":
                     globals()["coords_on"] = not coords_on
                 elif key == "last":
