@@ -255,6 +255,12 @@ export async function gameOfRoom(code) {
   }
 }
 
+/** The guest asks the host to republish the position. */
+export function askResync() {
+  if (!metaRef || isHost) return;
+  api.update(metaRef, { resync: Date.now() }).catch(() => {});
+}
+
 export function publishMeta(m) {
   if (!metaRef || !isHost) return;
   api.update(metaRef, m);

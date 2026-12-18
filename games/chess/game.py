@@ -1824,6 +1824,10 @@ def draw_play():
          align="left", weight="700")
     turn_no = max(1, (len(move_log) // 2) + 1)
     who = "White" if turn == "w" else "Black"
+    if _net_on:
+        # in a room the useful thing to know is whether it is your move, not
+        # which colour is to play
+        who = "YOUR MOVE" if _my_turn() else "waiting for the other player"
     if net_error:
         # a move that could not be sent must never look like it was
         _txt(net_error, (_l + _r) / 2, text_y,
@@ -1832,8 +1836,11 @@ def draw_play():
         _txt("That piece cannot move", (_l + _r) / 2, text_y,
              max(9, 12 * UI), "#ff9d99", align="center", weight="700")
     else:
-        _txt("%d. %s's move" % (turn_no, who), _r, text_y,
-             max(9, 12 * UI), "#e8dcc8", align="right", weight="700")
+        label = "%d. %s" % (turn_no, who) if _net_on else "%d. %s's move" % (turn_no, who)
+        _txt(label, _r, text_y,
+             max(9, 12 * UI),
+             "#8fe0a8" if (_net_on and _my_turn()) else "#e8dcc8",
+             align="right", weight="700")
 
     _btn(BTN_MENU, _icon_menu, False)
     _btn(BTN_RESTART, _icon_restart, False, dim=_net_on)
@@ -2680,6 +2687,10 @@ def net_action(raw):
     if mv in legal_moves(board, turn, ep_square, castle):
         apply_move(mv)
         _after_move()
+    else:
+        # the guest's board and ours disagree. Rather than both sitting there,
+        # send our position at once so the guest snaps back onto it.
+        _push_state()
         _push_state()
 
 

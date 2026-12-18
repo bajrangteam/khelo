@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
-  <link rel="stylesheet" href="style.css?v=32">
+  <link rel="stylesheet" href="style.css?v=33">
 </head>
 <body>
   <main class="stage">
@@ -103,7 +103,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=32";
+      from "../../auth.js?v=33";
 
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
@@ -116,7 +116,7 @@
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
 
-    import("../../friends.js?v=32").then((F) => {
+    import("../../friends.js?v=33").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
@@ -184,6 +184,7 @@
 
     // ---- multiplayer state (same shape as the other games) ----------------
     var mpModule = null, mpLive = false, mpHost = false, myName = "", mpNames = {};
+    var lastHeard = 0, guestTimer = null;
     var lastPush = 0, lastSnap = "", roundStarted = false;
 
     function mpLoad() {
@@ -226,7 +227,7 @@
         // shadows. Python draws the overlays on top of it.
         try {
           ltext.textContent = "Setting the board…";
-          var B3 = await import("./board3d.js?v=32");
+          var B3 = await import("./board3d.js?v=33");
           var c3 = document.createElement("canvas");
           var r = canvas.getBoundingClientRect();
           await B3.init(c3, Math.round(r.width), Math.round(r.height),
@@ -243,7 +244,7 @@
         fill.style.width = "55%";
         ltext.textContent = "Reading the board…";
         // versioned, or a browser that cached yesterday's board keeps drawing it
-        var source = await (await fetch("game.py?v=32")).text();
+        var source = await (await fetch("game.py?v=33")).text();
         await pyodide.runPythonAsync(source);
         fill.style.width = "85%";
 
@@ -377,14 +378,26 @@
     }, { passive: false });
 
     // ---- online rooms ----------------------------------------------------
-    function pushState() {
+    // The host republishes the position, not only when it changes.
+    //
+    // One lost message used to leave both players sitting on different boards
+    // with no way back: the host waited for a move that had already been made,
+    // the guest waited for a turn that never arrived. A heartbeat costs almost
+    // nothing and makes that state impossible - the worst case is a second of
+    // delay instead of a dead room.
+    function pushState(force) {
       if (!mpLive || !mpHost || !snapshotFn) return;
       lastPush = performance.now();
       var s = snapshotFn();
-      if (s === lastSnap) return;
+      if (s === lastSnap && !force) return;
       lastSnap = s;
       mpLoad().then(function (M) { M.publishMeta({ snap: s }); }).catch(function () {});
     }
+
+    // every second and a half, say it again
+    setInterval(function () {
+      if (mpLive && mpHost) pushState(true);
+    }, 1500);
 
     async function begin(want) {
       try {
@@ -414,6 +427,17 @@
         if (waitNote) waitNote.classList.toggle("is-hidden", mpHost);
         paintFriends(room);
         paintInvites();
+        lastHeard = performance.now();
+        // if the host has gone quiet, ask it to say where the board is
+        if (guestTimer) clearInterval(guestTimer);
+        guestTimer = setInterval(function () {
+          if (!mpLive || mpHost) return;
+          if (performance.now() - lastHeard < 4000) return;
+          lastHeard = performance.now();
+          mpLoad().then(function (M) {
+            if (M && M.askResync) M.askResync();
+          }).catch(function () {});
+        }, 2000);
         // keep it fresh while the room is open, and stop when it closes
         if (inviteTimer) clearInterval(inviteTimer);
         inviteTimer = setInterval(function () {
@@ -443,6 +467,7 @@
             return;
           }
           if (m.snap && !mpHost && applyNetFn) {
+            lastHeard = performance.now();
             applyNetFn(m.snap);
             if (getModeFn && getModeFn() !== "play") {
               // the host has started: drop the guest straight onto the board
@@ -454,6 +479,7 @@
               if (startFn) startFn("b");
             }
           }
+          if (m.resync && mpHost) pushState(true);
           if (m.started) roundStarted = true;
         });
 
@@ -470,7 +496,7 @@
     async function friendsLoad() {
       if (window.kheloFriends) return window.kheloFriends;
       try {
-        window.kheloFriends = await import("../../friends.js?v=32");
+        window.kheloFriends = await import("../../friends.js?v=33");
         return window.kheloFriends;
       } catch (e) { return null; }
     }
