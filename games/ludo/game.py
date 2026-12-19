@@ -666,7 +666,7 @@ def set_name(c, text):
     global names
     c = int(c)
     if c in NAME:
-        text = (text or "").strip()[:12]
+        text = (text or "").strip()[:14]   # room names run to 20; 14 fits the seat
         names[c] = text if text else NAME[c]
 
 
