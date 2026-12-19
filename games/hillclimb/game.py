@@ -204,7 +204,7 @@ LEVELS = [
         "gravity": 2100.0,
         "terrain": [(118.0, 0.0034, 2.0), (64.0, 0.0072, 1.2), (23.0, 0.0175, 0.8)],
         "obstacle_rate": 290.0,
-        "obstacles": ["rock", "boulder", "barrel", "cone", "spike"],
+        "obstacles": ["rock", "boulder", "barrel", "spike", "bridge"],
         "friction": 0.95,
         "theme": {
             "sky": ["#2a0a12", "#6b1d1d", "#c0431f", "#ffa23a"],
@@ -261,6 +261,7 @@ VEHICLES = [
 #   dip     - ground drops away (a crater)
 # ---------------------------------------------------------------------------
 OBSTACLES = {
+    "bridge":  {"label": "Rope Bridges",   "shape": "flat",    "w": (70, 96),  "h": (6, 10), "style": "bridge"},
     "rock":    {"label": "Rocks",         "shape": "hill",    "w": (30, 48),  "h": (12, 22), "style": "rock"},
     "log":     {"label": "Fallen Logs",   "shape": "log",     "w": (58, 88),  "h": (11, 17), "style": "log"},
     "cactus":  {"label": "Cacti",         "shape": "plateau", "w": (30, 44),  "h": (30, 44), "style": "cactus"},
@@ -303,7 +304,7 @@ _phys_ok = False            # true once Box2D has the car
 # these are real bodies in the Box2D world now, so they must not also be a
 # painted bump - the car would hit the picture and the box at the same time
 PHYS_IDS = ("tyre", "barrel", "crate", "mine", "plank", "seesaw",
-            "trampoline", "boost")
+            "trampoline", "boost", "bridge")
 _phys_built_for = ""        # which level and car the world was built for
 rear = {"x": START_X, "y": 0.0, "vx": 0.0, "vy": 0.0, "contact": True, "spin": 0.0}
 front = {"x": START_X + 64.0, "y": 0.0, "vx": 0.0, "vy": 0.0, "contact": True, "spin": 0.0}
@@ -604,7 +605,14 @@ def _phys_prepare():
                 x += 24.0
             if not p.ensure(pts, key):
                 return False
-            p.reset(START_X + 32.0, terrain(START_X + 32.0) - 70.0)
+            # sit the car ON the hill, at the hill's own angle: dropping it
+            # from 70 px up made it land nose-first and tip over
+            sx = START_X + 32.0
+            # wheel radius 0.42 m + the 0.52 m between wheel and chassis, in
+            # pixels at 42 px/m, plus a couple of pixels of air
+            sy = terrain(sx) - (0.42 + 0.52) * 42.0 - 3.0
+            ang = math.atan2(terrain(sx + 40.0) - terrain(sx - 40.0), 80.0)
+            p.reset(sx, sy, ang)
             _phys_built_for = key
         _phys_ok = True
         return True
@@ -631,6 +639,10 @@ def _phys_spawn_props():
             elif kind in ("tyre", "barrel", "mine"):
                 out.append({"kind": kind, "x": ob["x"],
                             "y": terrain(ob["x"]) - ob["h"] * 0.9})
+            elif kind == "bridge":
+                out.append({"kind": kind, "x": ob["x"],
+                            "y": terrain(ob["x"]) - 8.0,
+                            "w": max(260.0, ob["w"] * 5.0)})
             elif kind in ("plank", "seesaw", "trampoline", "boost"):
                 out.append({"kind": kind, "x": ob["x"],
                             "y": terrain(ob["x"]) - 10.0,

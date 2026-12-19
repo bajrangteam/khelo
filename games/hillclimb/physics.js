@@ -46,7 +46,7 @@
     terrainBody = body;
   }
 
-  function buildCar(x, y) {
+  function buildCar(x, y, angle) {
     if (car) {
       [car.chassis, car.rear, car.front].forEach(function (b) {
         try { WORLD.destroyBody(b); } catch (e) {}
@@ -58,6 +58,7 @@
     // the body: a low, wide box, so it tips over if you land badly
     var chassis = WORLD.createDynamicBody({
       position: planck.Vec2(cx, cy),
+      angle: angle || 0,        // lie flat on the slope instead of dropping in
       linearDamping: 0.02,
       angularDamping: 0.6,
     });
@@ -65,9 +66,13 @@
       density: 1.0, friction: 0.4, restitution: 0.05,
     });
 
+    var ca = Math.cos(angle || 0), sa = Math.sin(angle || 0);
     function wheel(dx) {
+      // the wheel sits 0.52 m "below" the chassis, along the chassis's own
+      // down direction, so a car on a slope still has square wheels
       var w = WORLD.createDynamicBody({
-        position: planck.Vec2(cx + dx, cy - 0.52),
+        position: planck.Vec2(cx + dx * ca + 0.52 * sa,
+                              cy + dx * sa - 0.52 * ca),
         angularDamping: 0.2,
       });
       w.createFixture(planck.Circle(0.42), {
@@ -93,9 +98,9 @@
             motorRear: jr, motorFront: jf };
   }
 
-  function reset(x, y) {
+  function reset(x, y, angle) {
     if (!ok()) return false;
-    buildCar(x, y);
+    buildCar(x, y, angle || 0);
     return true;
   }
 
@@ -240,6 +245,45 @@
         length: 0.001,
       }, anchor, body));
       props.push({ body: body, kind: kind, w: tw * 2 * PPM, h: 8, dead: false });
+
+    } else if (kind === "bridge") {
+      // annapurnageeks/rattletrap: a rope bridge is a row of plank bodies
+      // linked by revolute joints, pinned at both ends. It sags, it swings,
+      // and a heavy landing makes it dance.
+      var planks = Math.max(6, Math.round((spec.w || 340) / 34));
+      var span = (spec.w || 340) / PPM;
+      var seg = span / planks;
+      var prev = null;
+      for (var i = 0; i < planks; i++) {
+        var t = (i + 0.5) / planks;
+        var bx = (x / PPM) - span / 2 + seg * (i + 0.5);
+        // a little sag in the middle, so it hangs instead of standing flat
+        var by = (-y / PPM) - Math.sin(t * Math.PI) * (spec.sag || 0.35);
+        var plankBody = WORLD.createDynamicBody({
+          position: planck.Vec2(bx, by),
+          angularDamping: 0.7,
+        });
+        plankBody.createFixture(planck.Box(seg * 0.46, 0.07), {
+          density: 0.9, friction: 1.1, restitution: 0.02,
+        });
+        if (i === 0) {
+          // the far end is bolted to the world
+          var anchor = WORLD.createBody({ position: plankBody.getPosition() });
+          WORLD.createJoint(planck.RevoluteJoint({}, anchor, plankBody,
+                            plankBody.getPosition()));
+        } else {
+          WORLD.createJoint(planck.RevoluteJoint({}, prev, plankBody,
+                            plankBody.getPosition()));
+        }
+        if (i === planks - 1) {
+          var anchor2 = WORLD.createBody({ position: plankBody.getPosition() });
+          WORLD.createJoint(planck.RevoluteJoint({}, anchor2, plankBody,
+                            plankBody.getPosition()));
+        }
+        props.push({ body: plankBody, kind: "plank", w: seg * PPM, h: 8,
+                     dead: false });
+        prev = plankBody;
+      }
 
     } else if (kind === "boost") {
       body = WORLD.createBody({ position: planck.Vec2(x / PPM, -y / PPM) });
