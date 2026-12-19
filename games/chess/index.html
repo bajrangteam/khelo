@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
-  <link rel="stylesheet" href="style.css?v=48">
+  <link rel="stylesheet" href="style.css?v=49">
 </head>
 <body>
   <main class="stage">
@@ -82,7 +82,7 @@
               <p class="mp-label">Invites waiting for you</p>
               <div id="mp-invites" class="mp-list"></div>
             </div>
-            <p class="mp-label">Invite a friend</p>
+            <p class="mp-label">Invite a friend<button id="fr-refresh" class="mp-label" type="button" title="Refresh who is online" style="background:none;border:0;color:#9d8d78;cursor:pointer;font:inherit;font-size:11px;font-weight:800;letter-spacing:.06em;padding:0 0 0 8px;text-transform:uppercase">↻ Refresh</button></p>
             <div id="mp-friends" class="mp-friends"></div>
             <button id="mp-start" class="mp-btn mp-primary is-hidden" type="button">Start the game</button>
             <p id="mp-wait" class="mp-hint">Waiting for the host to start…</p>
@@ -107,7 +107,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=48";
+      from "../../auth.js?v=49";
 
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
@@ -120,7 +120,7 @@
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
 
-    import("../../friends.js?v=48").then((F) => {
+    import("../../friends.js?v=49").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
@@ -130,7 +130,7 @@
 
 
 
-    import("../../room-chat.js?v=48").then(function (M) {
+    import("../../room-chat.js?v=49").then(function (M) {
       RoomChat = M;
       try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
     }).catch(function () {});
@@ -202,7 +202,7 @@
     // it could not see, and the try/catch hid that.
     var RoomChat = null;
     function chatOpen(code, host, nm) {
-      import("../../room-chat.js?v=48").then(function (M) {
+      import("../../room-chat.js?v=49").then(function (M) {
         RoomChat = M;
         try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
         return M.open(code, host, nm);
@@ -261,7 +261,7 @@
         // shadows. Python draws the overlays on top of it.
         try {
           ltext.textContent = "Setting the board…";
-          var B3 = await import("./board3d.js?v=48");
+          var B3 = await import("./board3d.js?v=49");
           var c3 = document.createElement("canvas");
           var r = canvas.getBoundingClientRect();
           await B3.init(c3, Math.round(r.width), Math.round(r.height),
@@ -278,7 +278,7 @@
         fill.style.width = "55%";
         ltext.textContent = "Reading the board…";
         // versioned, or a browser that cached yesterday's board keeps drawing it
-        var source = await (await fetch("game.py?v=48")).text();
+        var source = await (await fetch("game.py?v=49")).text();
         await pyodide.runPythonAsync(source);
         fill.style.width = "85%";
 
@@ -570,7 +570,7 @@
     async function friendsLoad() {
       if (window.kheloFriends) return window.kheloFriends;
       try {
-        window.kheloFriends = await import("../../friends.js?v=48");
+        window.kheloFriends = await import("../../friends.js?v=49");
         return window.kheloFriends;
       } catch (e) { return null; }
     }
@@ -634,6 +634,21 @@
         info.textContent = rows.length + (rows.length === 1 ? " player here" : " players here") +
                            (mpHost ? " · you are the host" : "");
       }
+    }
+
+    // a friend can go offline while the panel is open, so let the
+    // player ask again instead of waiting for a change event
+    var frBtn = document.getElementById("fr-refresh");
+    if (frBtn) {
+      frBtn.addEventListener("click", function () {
+        frBtn.textContent = "\u21bb ...";
+        var codeEl = document.getElementById("mp-roomcode");
+        var code = codeEl ? String(codeEl.textContent || "").trim() : "";
+        if (typeof paintFriends === "function" && code && code !== "-----") {
+          paintFriends(code).catch(function () {});
+        }
+        setTimeout(function () { frBtn.textContent = "\u21bb Refresh"; }, 600);
+      });
     }
 
     async function paintFriends(room) {
@@ -827,6 +842,6 @@
     boot();
   })();
   </script>
-  <script type="module" src="../../invite-popup.js?v=48"></script>
+  <script type="module" src="../../invite-popup.js?v=49"></script>
 </body>
 </html>

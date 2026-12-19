@@ -9,12 +9,30 @@
 // Loaded by every page, so "anywhere on the site" means anywhere.
 // ---------------------------------------------------------------------------
 
-import { watch, listInvites, dismissInvite, gameOfRoom } from "./friends.js?v=48";
+import { watch, listInvites, dismissInvite, gameOfRoom } from "./friends.js?v=49";
 
 const GAME_NAME = { chess: "Chess", ludo: "Ludo", battle: "Battle" };
 const AUTO_CLOSE_MS = 60000;      // then it goes back to the mail
 
-let handled = new Set();          // invites already put on screen
+const SEEN_KEY = "khelo_seen_invites";
+
+function loadSeen() {
+  try {
+    const raw = localStorage.getItem(SEEN_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (e) { return new Set(); }
+}
+
+function remember() {
+  try {
+    // keep the list short: only the last forty matter
+    localStorage.setItem(SEEN_KEY,
+      JSON.stringify([...handled].slice(-40)));
+  } catch (e) {}
+}
+
+let handled = loadSeen();         // invites already put on screen
 let showing = null;               // the invite on screen right now
 let timer = null;
 
@@ -81,6 +99,12 @@ function close() {
 }
 
 async function accept(iv, card) {
+  // Clear it first. Accepting used to just navigate away, so the invite stayed
+  // in the database and the same card came back on the next page.
+  handled.add(keyOf(iv));
+  remember();
+  try { await dismissInvite(iv.uid); } catch (e) {}
+
   let game = iv.game || "";
   if (!game) {
     try { game = await gameOfRoom(iv.room); } catch (e) { game = ""; }
@@ -170,6 +194,7 @@ async function check() {
 
   const iv = fresh[0];
   handled.add(keyOf(iv));
+  remember();
   show(iv);
 }
 
