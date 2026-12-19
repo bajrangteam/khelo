@@ -401,7 +401,12 @@ async function startVoice() {
     else if (s === "disconnected") setMic("waiting");
   };
 
-  const mineIce = api.ref(db, `rooms/${room}/rtc/${uid}/ice`);
+  // One name per side, used by every part of the handshake. The addresses
+  // used to be written under the player's Firebase uid while the other side
+  // listened under "host"/"guest", so they were never seen and the call sat on
+  // "Waiting for the other player" for ever.
+  const role = isHost ? "host" : "guest";
+  const mineIce = api.ref(db, `rooms/${room}/rtc/${role}/ice`);
   pc.onicecandidate = (ev) => {
     if (ev.candidate) api.push(mineIce, ev.candidate.toJSON());
   };
@@ -410,9 +415,16 @@ async function startVoice() {
   if (isHost) {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
-    await api.set(api.ref(db, `rooms/${room}/rtc/host`), {
-      offer: { type: offer.type, sdp: offer.sdp }, at: Date.now(),
-    });
+    try {
+      await api.set(api.ref(db, `rooms/${room}/rtc/host`), {
+        offer: { type: offer.type, sdp: offer.sdp }, at: Date.now(),
+      });
+    } catch (e) {
+      // usually the database rules: rtc/ is not allowed, so nothing is
+      // exchanged and both sides would wait for ever
+      setMic("failed");
+      return;
+    }
     api.onValue(api.ref(db, `rooms/${room}/rtc/guest/answer`), async (snap) => {
       const v = snap.val();
       if (!v || !pc || pc.currentRemoteDescription) return;
@@ -426,8 +438,12 @@ async function startVoice() {
         await pc.setRemoteDescription(new RTCSessionDescription(v));
         const ans = await pc.createAnswer();
         await pc.setLocalDescription(ans);
-        await api.set(api.ref(db, `rooms/${room}/rtc/guest/answer`),
-                      { type: ans.type, sdp: ans.sdp, at: Date.now() });
+        try {
+          await api.set(api.ref(db, `rooms/${room}/rtc/guest/answer`),
+                        { type: ans.type, sdp: ans.sdp, at: Date.now() });
+        } catch (e) {
+          setMic("failed");
+        }
       } catch (e) {}
     });
   }
@@ -481,7 +497,8 @@ export function close() {
   stopVoice();
   if (db && api && room) {
     try {
-      api.remove(api.ref(db, `rooms/${room}/rtc/${uid}`));
+      const role = isHost ? "host" : "guest";
+      api.remove(api.ref(db, `rooms/${room}/rtc/${role}`));
       if (isHost) api.remove(api.ref(db, `rooms/${room}/rtc/guest`));
     } catch (e) {}
   }
