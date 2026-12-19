@@ -3,9 +3,8 @@
     "rooms": {
       "$room": {
         ".read": "auth != null",
-        ".write": "auth != null && (!data.exists() || data.child('meta').child('host').val() === auth.uid)",
         "meta": {
-          ".write": "auth != null",
+          ".write": "auth != null && (!data.exists() || !data.child('host').exists() || data.child('host').val() === auth.uid)",
           "snap": {
             ".validate": "newData.isString() && newData.val().length < 80000"
           },
@@ -14,35 +13,19 @@
           }
         },
         "players": {
-          "$uid": {
-            ".write": "auth != null && (auth.uid === $uid || data.parent().parent().child('meta').child('host').val() === auth.uid)",
-            "name": {
-              ".validate": "newData.isString() && newData.val().length <= 20"
-            },
-            "seat": {
-              ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 3"
-            }
-          }
+          ".write": "auth != null"
         },
         "actions": {
+          ".write": "auth != null",
           "$id": {
-            ".write": "auth != null",
             ".validate": "newData.hasChild('payload') && newData.child('payload').isString() && newData.child('payload').val().length < 500"
           }
         },
         "chat": {
-          "$msg": {
-            ".read": "auth != null",
-            ".write": "auth != null",
-            ".validate": "newData.hasChildren(['n','t','at']) && newData.child('t').isString() && newData.child('t').val().length <= 240"
-          }
+          ".write": "auth != null"
         },
         "rtc": {
-          "$who": {
-            ".read": "auth != null",
-            ".write": "auth != null",
-            ".validate": "newData.hasChildren() || !newData.exists()"
-          }
+          ".write": "auth != null"
         }
       }
     },

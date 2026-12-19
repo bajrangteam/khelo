@@ -228,16 +228,20 @@ export function watchMeta(cb) {
 export function sendAction(payload) {
   if (!actionsRef) return;
   const r = api.push(actionsRef);
-  // an unhandled rejection here is a move that never reached the host, with
-  // nothing on screen to say so
+  // A rejected write used to vanish: the move looked played on this device
+  // and the other player never heard about it. Report it on the page and fire
+  // an event, so whichever the page listens for, somebody sees it.
   try {
     Promise.resolve(api.set(r, {
       payload: String(payload), from: uid, at: Date.now()
     })).catch((e) => {
+      const msg = String((e && e.message) || e || "the database refused it");
       console.error("khelo: the move did not reach the host", e);
+      if (typeof window !== "undefined" && window.kheloNetError) {
+        window.kheloNetError("Move could not be sent: " + msg);
+      }
       try {
-        window.dispatchEvent(new CustomEvent("khelo-move-failed",
-                                             { detail: String(e && e.message || e) }));
+        window.dispatchEvent(new CustomEvent("khelo-move-failed", { detail: msg }));
       } catch (err) {}
     });
   } catch (e) {
