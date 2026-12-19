@@ -9,7 +9,7 @@
 // Loaded by every page, so "anywhere on the site" means anywhere.
 // ---------------------------------------------------------------------------
 
-import { watch, listInvites, dismissInvite, gameOfRoom } from "./friends.js?v=47";
+import { watch, listInvites, dismissInvite, gameOfRoom } from "./friends.js?v=48";
 
 const GAME_NAME = { chess: "Chess", ludo: "Ludo", battle: "Battle" };
 const AUTO_CLOSE_MS = 60000;      // then it goes back to the mail

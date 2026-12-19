@@ -415,11 +415,13 @@ export function voiceSupported() {
 async function onMic() {
   if (!voiceSupported()) { setMic("unsupported"); return; }
   if (pc) {
-    if (micOn) {
-      const live = toggleMute();
-      micOn = live !== false;
-      setMic(live === false ? "muted" : "live");
-    }
+    // Always toggle. This used to be wrapped in `if (micOn)`, so the first tap
+    // set micOn to false and every tap after that did nothing at all - the
+    // microphone could be muted but never brought back.
+    const live = toggleMute();
+    if (live === null) return;          // no track to switch
+    micOn = live;
+    setMic(live ? "live" : "muted");
     return;
   }
   if (!db || !api || !room) {
