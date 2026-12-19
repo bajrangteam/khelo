@@ -8,7 +8,7 @@
 //   presence/{uid}                 heartbeat, so friends can see who is on
 // ---------------------------------------------------------------------------
 
-import { getDb, findPlayer, ensurePlayerId } from "./auth.js?v=58";
+import { getDb, findPlayer, ensurePlayerId } from "./auth.js?v=59";
 
 const PRESENCE_MS = 45000;      // how often we say "still here"
 const ONLINE_WINDOW = 90000;    // a beat older than this is treated as gone

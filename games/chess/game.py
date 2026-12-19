@@ -2757,20 +2757,17 @@ def net_action(raw):
     if d.get("a") != "move":
         return
     frm, to = int(d.get("f", -1)), int(d.get("t", -1))
-    promo = d.get("p", "")
-    mv = (frm, to, promo)
-    if mv in legal_moves(board, turn, ep_square, castle):
-        apply_move(mv)
+    promo = d.get("p", "") or "q"
+    # Compare the two squares only: legal_moves reports the promotion as "",
+    # so a guest's promotion never matched and was dropped without a word.
+    legal = [(m[0], m[1]) for m in legal_moves(board, turn, ep_square, castle)]
+    if (frm, to) in legal:
+        apply_move((frm, to, promo))
         _after_move()
     else:
         # the guest's board and ours disagree. Rather than both sitting there,
         # send our position at once so the guest snaps back onto it.
         _push_state()
-        _push_state()
-
-
-def _push():
-    pass
 
 
 _push_state = lambda: None
