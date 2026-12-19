@@ -35,13 +35,24 @@
 
   function buildTerrain(points) {
     // points: [[screenX, screenY], ...] sampled from the game's own terrain
+    //
+    // One Chain, not a row of separate Edges. Box2D's own manual warns that a
+    // body sliding over the seam between two edges can catch on it, and that
+    // is exactly what was happening: the car climbed to ~x=540 and then stuck
+    // against nothing visible, wheels spinning.
     if (terrainBody) { WORLD.destroyBody(terrainBody); terrainBody = null; }
     var body = WORLD.createBody();
-    for (var i = 1; i < points.length; i++) {
-      var a = toM(points[i - 1][0], points[i - 1][1]);
-      var b = toM(points[i][0], points[i][1]);
-      if (a.x === b.x && a.y === b.y) continue;
-      body.createFixture(planck.Edge(a, b), { friction: 1.1 });
+    var verts = [];
+    for (var i = 0; i < points.length; i++) {
+      var m = toM(points[i][0], points[i][1]);
+      var last = verts[verts.length - 1];
+      if (last && Math.abs(last.x - m.x) < 1e-6 && Math.abs(last.y - m.y) < 1e-6) {
+        continue;
+      }
+      verts.push(m);
+    }
+    if (verts.length >= 2) {
+      body.createFixture(planck.Chain(verts, false), { friction: 1.1 });
     }
     terrainBody = body;
   }

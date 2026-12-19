@@ -412,8 +412,21 @@ def _car_angle():
     return math.atan2(front["y"] - rear["y"], front["x"] - rear["x"])
 
 
+_run_max_x = START_X
+
+
 def _meters():
-    return max(0, int((_car_x() - START_X) / PIXELS_PER_METER))
+    """
+    How far this run has got, never backwards.
+
+    It used to read the car's live position, so the counter fell as the car
+    rolled back down a hill - 7 m, then 5 m, which looks like a bug to anyone
+    watching.
+    """
+    global _run_max_x
+    if _car_x() > _run_max_x:
+        _run_max_x = _car_x()
+    return max(0, int((_run_max_x - START_X) / PIXELS_PER_METER))
 
 
 def _head_point():
@@ -627,7 +640,10 @@ def _phys_prepare():
                 "max_speed": v["max_speed"],
                 # torque has to grow with the level's gravity, or a heavy
                 # level (Volcano, 2100) leaves the car spinning at the start
-                "torque": max(80.0, v["drive"] / 18.0)
+                # the car stalled on the first real hill at x~640 and rolled
+                # back down: /18 gave it about 119, which is not enough to haul
+                # the chassis up a slope. /7 roughly doubles it.
+                "torque": max(140.0, v["drive"] / 7.0)
                           * (_level()["gravity"] / 2000.0),
                 # Moon Base is low gravity - it was falling at the same rate
                 # as every other level
@@ -826,6 +842,8 @@ def _substep(dt, throttle):
 # ---------------------------------------------------------------------------
 def reset_run():
     global fuel, run_coins, run_best_flag, over_reason, _acc, gas_pressed, brake_pressed, _flash
+    global _run_max_x
+    _run_max_x = START_X
     fuel = FUEL_MAX
     run_coins = 0
     run_best_flag = False
