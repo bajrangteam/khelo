@@ -382,6 +382,7 @@ tokens = []
 anims = []                # every running token animation
 flash = []
 winner = None
+finishers = []            # colours in the order they finished: 1st, 2nd, ...
 _rng = random.Random()
 _t = 0.0
 _menu_hit = []
@@ -443,7 +444,7 @@ def _sound(name):
 def start_game(m=None, count=None):
     global state, mode, player_count, players, teams, turn, tokens
     global dice, dice_show, moves, can_roll, message, winner, rolling, roll_t
-    global auto_move_t, sixes_in_a_row
+    global auto_move_t, sixes_in_a_row, finishers, turn_clock
     if m is not None:
         mode = m
     if count is not None:
@@ -475,6 +476,7 @@ def start_game(m=None, count=None):
     anims[:] = []
     can_roll = True
     winner = None
+    finishers = []
     message = "Tap the dice to roll."
     state = "play"
     _sound("start")
@@ -616,7 +618,7 @@ def set_rule_mode(m):
 
 def toggle_rule(key):
     """Flip one dial from the custom rules screen."""
-    global _rules_loaded
+    global _rules_loaded, rule_mode
     if key in RULES:
         v = RULES[key]
         if isinstance(v, bool):
@@ -693,6 +695,7 @@ def snapshot():
         "can_roll": can_roll,
         "message": message,
         "winner": winner,
+        "finishers": list(finishers),
         "state": state,
         "names": {k: v for k, v in names.items()},
         "teams": {str(k): v for k, v in teams.items()},
@@ -705,7 +708,7 @@ def snapshot():
 def apply_net(js):
     """A guest adopts the host's board."""
     global mode, players, turn, dice, dice_show, moves, can_roll
-    global message, winner, state, tokens
+    global message, winner, state, tokens, finishers
     try:
         d = json.loads(js)
     except Exception:
@@ -729,6 +732,7 @@ def apply_net(js):
     can_roll = bool(d.get("can_roll", can_roll))
     message = d.get("message", message)
     winner = d.get("winner")
+    finishers = list(d.get("finishers") or [])
     state = d.get("state", state)
     if d.get("names"):
         names.update(d["names"])
@@ -1005,9 +1009,14 @@ def _next_seat(n):
     if not players:
         return n
     n = (n + 1) % len(players)
+    # skip anyone who has finished: they have nothing left to move
+    for _ in range(len(players)):
+        if n not in finishers:
+            break
+        n = (n + 1) % len(players)
     if net_on and net_present:
         for _ in range(len(players)):
-            if n in net_present:
+            if n in net_present and n not in finishers:
                 break
             n = (n + 1) % len(players)
     return n
@@ -1106,10 +1115,40 @@ def _finish_move(a):
         _burst(*token_xy(c, t["i"], HOME_POS), PAL[c]["lite"])
         message = "%s got a token home!" % names[c]
 
-    if _won(c):
-        # count the round once, even if two animations land in the same frame
-        if state != "over":
+    if _finished(c) and c not in finishers:
+        # A player finishing no longer ends the match: the other places still
+        # have to be decided, and stopping here left 2nd, 3rd and 4th blank.
+        finishers.append(c)
+        _sound("home")
+        left = _still_playing()
+        if len(left) <= 1:
+            for c2 in left:
+                finishers.append(c2)      # the last one left is last
+            winner = finishers[0] if finishers else c
+            state = "over"
             _bump_stats(True)
+            message = _order_text()
+            _confetti[:] = [] if RULES.get("reduced_motion") else [
+                {"x": _rng.uniform(0, W), "y": _rng.uniform(-H, 0),
+                 "vy": _rng.uniform(60, 160), "vx": _rng.uniform(-30, 30),
+                 "r": _rng.uniform(3, 7),
+                 "col": _rng.choice([PAL[k]["main"] for k in PAL])}
+                for _ in range(90)]
+            return
+        message = "%s finished %s!  %s" % (
+            names[c], _ordinal(len(finishers)), _order_text())
+        _burst(*token_xy(c, 0, HOME_POS), PAL[c]["lite"])
+        # play carries on among the rest
+        if extra:
+            can_roll = True
+            moves = []
+        else:
+            turn = _next_seat(turn)
+            can_roll = True
+            moves = []
+        return
+
+    if _won(c):
         winner = c
         state = "over"
         _sound("win")
@@ -1130,6 +1169,30 @@ def _finish_move(a):
         can_roll = True
         moves = []
         message = "%s to roll." % names[cur()]
+
+
+def _finished(c):
+    """Has this player got everything home?"""
+    mine = my_tokens(c)
+    if not mine:
+        return False
+    if RULES["first_home_wins"]:
+        return any(t["pos"] >= HOME_POS for t in mine)
+    return all(t["pos"] >= HOME_POS for t in mine)
+
+
+def _ordinal(n):
+    return {1: "1st", 2: "2nd", 3: "3rd", 4: "4th"}.get(n, "%dth" % n)
+
+
+def _order_text():
+    """1st Shivam, 2nd Bajrang - whoever has a place so far."""
+    return ", ".join("%s %s" % (_ordinal(i + 1), names[c])
+                     for i, c in enumerate(finishers))
+
+
+def _still_playing():
+    return [c for c in players if c not in finishers]
 
 
 def _won(c):
@@ -2066,11 +2129,37 @@ def _draw_tokens():
         _draw_token(t, highlight=(c is not None and t["c"] == c),
                     movable=(id(t) in movable),
                     label=(t["pos"] >= 0 and t["pos"] < HOME_POS))
+    _draw_finished_names()
 
 
-# ---------------------------------------------------------------------------
-# The dice
-# ---------------------------------------------------------------------------
+def _draw_finished_names():
+    """
+    Who has finished, in the middle of the board.
+
+    The four home groups ring the centre, so the empty middle is the only
+    place a name can go. It is small, so each finisher gets one short line:
+    "1st Shivam".
+    """
+    if not finishers:
+        return
+    cx, cy = cell_px(CENTRE[0] - 0.5, CENTRE[1] - 0.5)
+    size = max(7.0, min(11.0, CELL * 0.19))
+    lh = size * 1.35
+    top = cy - (len(finishers) * lh) / 2 + size * 0.85
+    for i, c in enumerate(finishers):
+        nm = names.get(c, NAME[c])
+        short = nm if len(nm) <= 7 else nm[:6] + "\u2026"
+        line = "%s %s" % (_ordinal(i + 1), short)
+        y = top + i * lh
+        ctx.textAlign = "center"
+        ctx.font = "800 %dpx %s" % (size, FONT)
+        ctx.lineWidth = max(2.4, size * 0.42)
+        ctx.strokeStyle = "rgba(6, 10, 20, 0.92)"
+        ctx.strokeText(line, cx, y)
+        ctx.fillStyle = PAL[c]["lite"]
+        ctx.fillText(line, cx, y)
+
+
 PIPS = {
     1: [(0, 0)],
     2: [(-1, -1), (1, 1)],
@@ -2334,8 +2423,11 @@ def _draw_hud():
         ctx.textAlign = "right"
         ctx.fillStyle = "#9fb3d9"
         ctx.font = "700 %dpx %s" % (max(8, int(11 * k)), FONT)
-        ctx.fillText("%d home \u00b7 %d out" % (home, out),
-                     x + hw * 0.9, ry + row_h * 0.68)
+        # once the places are being decided, say which place this player took
+        tail = "%d home \u00b7 %d out" % (home, out)
+        if col in finishers:
+            tail = "%s \u00b7 %s" % (_ordinal(finishers.index(col) + 1), tail)
+        ctx.fillText(tail, x + hw * 0.9, ry + row_h * 0.68)
         ry += row_h + 3
 
     # first time through: point at the one thing to do
