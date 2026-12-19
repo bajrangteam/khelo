@@ -46,7 +46,14 @@
     terrainBody = body;
   }
 
+  var carStats = null;      // the vehicle's own numbers, sent by the game
+
   function buildCar(x, y, angle) {
+    var st = carStats || {};
+    var wheelR = (st.wheel_r || 17) / PPM;
+    var halfBase = (st.wheelbase || 64) / PPM / 2;
+    var torque = st.torque || 90;
+    var topSpeed = st.max_speed || 275;
     if (car) {
       [car.chassis, car.rear, car.front].forEach(function (b) {
         try { WORLD.destroyBody(b); } catch (e) {}
@@ -62,7 +69,7 @@
       linearDamping: 0.02,
       angularDamping: 0.6,
     });
-    chassis.createFixture(planck.Box(1.15, 0.34), {
+    chassis.createFixture(planck.Box(halfBase + 0.36, 0.34), {
       density: 1.0, friction: 0.4, restitution: 0.05,
     });
 
@@ -71,12 +78,12 @@
       // the wheel sits 0.52 m "below" the chassis, along the chassis's own
       // down direction, so a car on a slope still has square wheels
       var w = WORLD.createDynamicBody({
-        position: planck.Vec2(cx + dx * ca + 0.52 * sa,
-                              cy + dx * sa - 0.52 * ca),
+        position: planck.Vec2(cx + dx * halfBase * ca + 0.52 * sa,
+                              cy + dx * halfBase * sa - 0.52 * ca),
         angularDamping: 0.2,
       });
-      w.createFixture(planck.Circle(0.42), {
-        density: 1.4, friction: 1.6, restitution: 0.05,
+      w.createFixture(planck.Circle(wheelR), {
+        density: 1.4, friction: 1.7, restitution: 0.05,
       });
       return w;
     }
@@ -86,11 +93,11 @@
     // WheelJoint = a suspension spring plus a motor. axis (0,1) means the
     // wheel may slide up and down against the spring but not sideways.
     var jr = WORLD.createJoint(planck.WheelJoint({
-      motorSpeed: 0, maxMotorTorque: 30, enableMotor: true,
+      motorSpeed: 0, maxMotorTorque: torque, enableMotor: true,
       frequencyHz: 4.2, dampingRatio: 0.7,
     }, chassis, rear, rear.getPosition(), planck.Vec2(0, 1)));
     var jf = WORLD.createJoint(planck.WheelJoint({
-      motorSpeed: 0, maxMotorTorque: 30, enableMotor: true,
+      motorSpeed: 0, maxMotorTorque: torque, enableMotor: true,
       frequencyHz: 4.2, dampingRatio: 0.7,
     }, chassis, front, front.getPosition(), planck.Vec2(0, 1)));
 
@@ -98,8 +105,11 @@
             motorRear: jr, motorFront: jf };
   }
 
-  function reset(x, y, angle) {
+  function reset(x, y, angle, stats) {
     if (!ok()) return false;
+    if (stats) {
+      carStats = typeof stats === "string" ? JSON.parse(stats) : stats;
+    }
     buildCar(x, y, angle || 0);
     return true;
   }
@@ -123,7 +133,9 @@
     // Box2D is happiest at a fixed step; run the frame in slices of 1/120 s
     var slice = 1 / 120;
     var left = Math.min(dt, 0.05);
-    var speed = -throttle * 38;
+    // the wheel's top speed in rad/s, from the vehicle's top speed in px/s
+    var topRad = (carStats && carStats.max_speed ? carStats.max_speed : 275) / PPM / 0.42;
+    var speed = -throttle * topRad;
     car.motorRear.setMotorSpeed(speed);
     car.motorFront.setMotorSpeed(speed);
     car.motorRear.enableMotor(true);
@@ -246,6 +258,31 @@
       }, anchor, body));
       props.push({ body: body, kind: kind, w: tw * 2 * PPM, h: 8, dead: false });
 
+    } else if (kind === "rock") {
+      // a boulder is a static polygon: solid, unclimbable, and it is part of
+      // the ground rather than a painted bump
+      var rw = (spec.w || 44) / PPM / 2, rh = (spec.h || 20) / PPM;
+      body = WORLD.createBody({ position: planck.Vec2(x / PPM, -y / PPM) });
+      body.createFixture(planck.Polygon([
+        planck.Vec2(-rw, -rh), planck.Vec2(-rw * 0.6, rh * 0.5),
+        planck.Vec2(0, rh), planck.Vec2(rw * 0.6, rh * 0.5),
+        planck.Vec2(rw, -rh),
+      ]), { friction: 1.0 });
+      props.push({ body: body, kind: "rock", w: rw * 2 * PPM, h: rh * PPM,
+                   dead: false });
+
+    } else if (kind === "log") {
+      // a fallen log rolls when the car hits it
+      var lr = (spec.h || 16) / PPM;
+      body = WORLD.createDynamicBody({
+        position: planck.Vec2(x / PPM, -y / PPM),
+        angularDamping: 0.6,
+      });
+      body.createFixture(planck.Circle(lr), {
+        density: 1.1, friction: 1.2, restitution: 0.05,
+      });
+      props.push({ body: body, kind: "log", r: lr * PPM, dead: false });
+
     } else if (kind === "bridge") {
       // annapurnageeks/rattletrap: a rope bridge is a row of plank bodies
       // linked by revolute joints, pinned at both ends. It sags, it swings,
@@ -327,7 +364,8 @@
   function drainEvents() {
     var e = events;
     events = [];
-    return e;
+    // a JSON string, for the same reason the props go in as one
+    return JSON.stringify(e);
   }
 
   // watch for the moments that matter: a crate hit hard, a mine touched

@@ -170,7 +170,7 @@ LEVELS = [
         "gravity": 2000.0,
         "terrain": [(92.0, 0.0026, 0.5), (40.0, 0.0055, 2.0), (14.0, 0.0130, 1.0)],
         "obstacle_rate": 380.0,
-        "obstacles": ["rock", "log", "cactus", "ramp"],
+        "obstacles": ["log", "crate", "trampoline"],
         "friction": 0.92,
         "theme": {
             "sky": ["#2a3f7a", "#7a6bb0", "#f0a868", "#ffd9a0"],
@@ -187,7 +187,7 @@ LEVELS = [
         "gravity": 2000.0,
         "terrain": [(108.0, 0.0030, 1.0), (54.0, 0.0064, 0.3), (19.0, 0.0145, 2.5)],
         "obstacle_rate": 330.0,
-        "obstacles": ["rock", "cactus", "ice", "ramp", "spike"],
+        "obstacles": ["crate", "seesaw", "boost"],
         "friction": 0.55,
         "theme": {
             "sky": ["#0e2a4a", "#3f7fb5", "#a9d6ee", "#e8f6ff"],
@@ -204,7 +204,7 @@ LEVELS = [
         "gravity": 2100.0,
         "terrain": [(118.0, 0.0034, 2.0), (64.0, 0.0072, 1.2), (23.0, 0.0175, 0.8)],
         "obstacle_rate": 290.0,
-        "obstacles": ["rock", "boulder", "barrel", "spike", "bridge"],
+        "obstacles": ["barrel", "mine", "bridge"],
         "friction": 0.95,
         "theme": {
             "sky": ["#2a0a12", "#6b1d1d", "#c0431f", "#ffa23a"],
@@ -221,7 +221,7 @@ LEVELS = [
         "gravity": 900.0,          # low gravity - big floaty jumps
         "terrain": [(74.0, 0.0028, 0.2), (37.0, 0.0062, 1.9), (16.0, 0.0155, 1.4)],
         "obstacle_rate": 480.0,
-        "obstacles": ["rock", "boulder", "tyre", "ramp", "spike"],
+        "obstacles": ["tyre", "plank", "seesaw"],
         "friction": 0.80,
         "theme": {
             "sky": ["#05060f", "#101a3a", "#2a2f5a", "#4a4f80"],
@@ -268,6 +268,12 @@ OBSTACLES = {
     "ramp":    {"label": "Launch Ramps",  "shape": "wedge",   "w": (80, 124), "h": (32, 52), "style": "ramp"},
     "boulder": {"label": "Boulders",      "shape": "hill",    "w": (52, 82),  "h": (42, 64), "style": "boulder"},
     "ice":     {"label": "Ice Blocks",    "shape": "plateau", "w": (32, 48),  "h": (24, 34), "style": "ice"},
+    "crate":   {"label": "Crates",        "shape": "plateau", "w": (44, 52),  "h": (40, 48), "style": "crate"},
+    "mine":    {"label": "Mines",         "shape": "flat",    "w": (26, 30),  "h": (14, 18), "style": "mine"},
+    "plank":   {"label": "Loose Planks",  "shape": "flat",    "w": (90, 120), "h": (6, 10),  "style": "plank"},
+    "seesaw":  {"label": "Seesaws",       "shape": "flat",    "w": (120, 160),"h": (8, 12),  "style": "seesaw"},
+    "trampoline": {"label": "Trampolines","shape": "flat",    "w": (100, 130),"h": (8, 12),  "style": "trampoline"},
+    "boost":   {"label": "Boost Pads",    "shape": "flat",    "w": (80, 100), "h": (8, 12),  "style": "boost"},
     "barrel":  {"label": "Oil Barrels",   "shape": "plateau", "w": (28, 40),  "h": (28, 40), "style": "barrel"},
     "cone":    {"label": "Traffic Cones", "shape": "peak",    "w": (20, 30),  "h": (18, 26), "style": "cone"},
     "tyre":    {"label": "Tyre Stacks",   "shape": "hill",    "w": (26, 36),  "h": (26, 36), "style": "tyre"},
@@ -303,8 +309,8 @@ _flash = 0.0
 _phys_ok = False            # true once Box2D has the car
 # these are real bodies in the Box2D world now, so they must not also be a
 # painted bump - the car would hit the picture and the box at the same time
-PHYS_IDS = ("tyre", "barrel", "crate", "mine", "plank", "seesaw",
-            "trampoline", "boost", "bridge")
+PHYS_IDS = ("rock", "log", "tyre", "barrel", "crate", "mine", "plank",
+            "seesaw", "trampoline", "boost", "bridge")
 _phys_built_for = ""        # which level and car the world was built for
 rear = {"x": START_X, "y": 0.0, "vx": 0.0, "vy": 0.0, "contact": True, "spin": 0.0}
 front = {"x": START_X + 64.0, "y": 0.0, "vx": 0.0, "vy": 0.0, "contact": True, "spin": 0.0}
@@ -612,7 +618,16 @@ def _phys_prepare():
             # pixels at 42 px/m, plus a couple of pixels of air
             sy = terrain(sx) - (0.42 + 0.52) * 42.0 - 3.0
             ang = math.atan2(terrain(sx + 40.0) - terrain(sx - 40.0), 80.0)
-            p.reset(sx, sy, ang)
+            v = _vehicle()
+            # torque in Box2D units: the game's "drive" is a pixel force, and
+            # 30 was far too weak to climb the hills - the car stalled at 0 km/h
+            stats = json.dumps({
+                "wheel_r": v["wheel_r"],
+                "wheelbase": v["wheelbase"],
+                "max_speed": v["max_speed"],
+                "torque": max(80.0, v["drive"] / 18.0),
+            })
+            p.reset(sx, sy, ang, stats)
             _phys_built_for = key
         _phys_ok = True
         return True
@@ -636,6 +651,17 @@ def _phys_spawn_props():
                             "y": terrain(ob["x"]) - ob["h"] * 0.5,
                             "w": max(36.0, ob["w"] * 1.1),
                             "h": max(36.0, ob["h"] * 1.1)})
+            elif kind == "rock":
+                # a wide, low mound. A tall narrow rock is a wall the car
+                # cannot climb, and it sat there spinning its wheels.
+                rw = max(52.0, ob["w"] * 1.9)
+                out.append({"kind": kind, "x": ob["x"],
+                            "y": terrain(ob["x"]) - min(14.0, ob["h"] * 0.5),
+                            "w": rw, "h": min(16.0, ob["h"] * 0.8)})
+            elif kind == "log":
+                out.append({"kind": kind, "x": ob["x"],
+                            "y": terrain(ob["x"]) - ob["h"] * 0.85,
+                            "h": max(14.0, ob["h"] * 1.3)})
             elif kind in ("tyre", "barrel", "mine"):
                 out.append({"kind": kind, "x": ob["x"],
                             "y": terrain(ob["x"]) - ob["h"] * 0.9})
@@ -650,6 +676,33 @@ def _phys_spawn_props():
         js.phys.props(json.dumps(out))
     except Exception as e:
         print("khelo: obstacles could not reach Box2D:", e)
+
+
+def _phys_events():
+    """Whatever the Box2D world did this frame: a mine went off, a crate broke."""
+    global over_reason
+    if not _phys_ok:
+        return
+    try:
+        evs = js.phys.events()
+    except Exception:
+        return
+    if not evs:
+        return
+    try:
+        arr = json.loads(evs) if isinstance(evs, str) else list(evs)
+    except Exception:
+        return
+    for e in arr:
+        try:
+            kind = e["kind"]
+        except Exception:
+            continue
+        if kind == "mine" and screen == "playing" and not over_reason:
+            _finish("A mine got you.")
+        elif kind == "crate":
+            globals()["run_coins"] = run_coins + 2
+            _sound("coin")
 
 
 def _phys_substep(dt, throttle):
@@ -678,6 +731,7 @@ def _phys_substep(dt, throttle):
 
 def _substep(dt, throttle):
     if _phys_substep(dt, throttle):
+        _phys_events()
         return
     v = _vehicle()
     dx = front["x"] - rear["x"]
@@ -1177,7 +1231,34 @@ def _draw_props():
         if sx < -140 or sx > W + 140:
             continue
         kind = st.kind
-        if kind in ("tyre", "barrel", "mine"):
+        if kind == "rock":
+            w, h = float(st.w), float(st.h)
+            ctx.beginPath()
+            ctx.moveTo(sx - w / 2, st.y + h * 0.5)
+            ctx.lineTo(sx - w * 0.3, st.y - h * 0.5)
+            ctx.lineTo(sx + w * 0.1, st.y - h * 0.5)
+            ctx.lineTo(sx + w / 2, st.y + h * 0.5)
+            ctx.closePath()
+            ctx.fillStyle = "#6b6f78"
+            ctx.fill()
+            ctx.strokeStyle = "#4a4e56"
+            ctx.lineWidth = 2
+            ctx.stroke()
+        elif kind == "log":
+            r = float(st.r)
+            ctx.save()
+            ctx.translate(sx, st.y)
+            ctx.rotate(float(st.a))
+            ctx.fillStyle = "#8a5a2b"
+            ctx.beginPath()
+            ctx.arc(0, 0, r, 0, 6.2832)
+            ctx.fill()
+            ctx.fillStyle = "#c08a4a"
+            ctx.beginPath()
+            ctx.arc(0, 0, r * 0.55, 0, 6.2832)
+            ctx.fill()
+            ctx.restore()
+        elif kind in ("tyre", "barrel", "mine"):
             r = float(st.r)
             ctx.beginPath()
             ctx.arc(sx, st.y, r, 0, 6.2832)

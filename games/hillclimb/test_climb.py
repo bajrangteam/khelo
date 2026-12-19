@@ -200,8 +200,9 @@ check("the levels use different obstacle sets", len(set(sets)) == 5)
 check("every obstacle id has a spec", all(o in game.OBSTACLES for s in sets for o in s))
 check("new obstacle types are introduced as levels progress",
       all(len(game._new_obstacles(i)) >= 1 for i in range(1, 5)))
-check("level 2 introduces cacti and ramps",
-      set(game._new_obstacles(1)) == {"cactus", "ramp"})
+# level 2 brings the crates and trampolines the first level never had
+check("level 2 introduces its own obstacles",
+      set(game._new_obstacles(1)) == {"crate", "trampoline"})
 
 # --- intro demo before a level with new obstacles ---
 game.screen = "menu"; game.level_index = 0; game.intro_seen = []
@@ -253,8 +254,10 @@ for oid, spec in game.OBSTACLES.items():
 check("every obstacle type is traversable", not bad)
 if bad:
     print("   not traversable:", bad)
+# the lethal obstacle is a mine now: it is a sensor in the Box2D world and
+# going off ends the run
 check("at least one obstacle can end the run",
-      any(game.OBSTACLES[o]["style"] == "spike" for s in sets for o in s))
+      any(o in ("mine", "spike") for s in sets for o in s))
 
 # --- speedometer ---
 game.screen = "playing"; game.rear["vx"] = 400.0; game.rear["vy"] = 0.0

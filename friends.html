@@ -16,7 +16,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="shortcut icon" href="favicon-48.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=66">
+  <link rel="stylesheet" href="style.css?v=67">
 </head>
 <body>
   <div class="glow" aria-hidden="true"></div>
@@ -102,11 +102,11 @@
 
   <script type="module">
     import { init, user, onAuth, signIn, mountChip, cachedUsername, findPlayer,
-             ensurePlayerId } from "./auth.js?v=66";
+             ensurePlayerId } from "./auth.js?v=67";
     import { listFriends, listRequests, listInvites, listSent, sendRequest,
              acceptRequest, rejectRequest, removeFriend, inviteToRoom, dismissInvite,
              gameOfRoom,
-             setPresence, watch } from "./friends.js?v=66";
+             setPresence, watch } from "./friends.js?v=67";
 
 
     mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
@@ -398,6 +398,6 @@
     init().catch(() => {});
     paint(user());
   </script>
-  <script type="module" src="./invite-popup.js?v=66"></script>
+  <script type="module" src="./invite-popup.js?v=67"></script>
 </body>
 </html>
