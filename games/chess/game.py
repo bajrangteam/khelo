@@ -1795,8 +1795,11 @@ def draw_play():
         return
     _side_buttons()
     th = _theme()
-    img = None if view_2d else _board_image()
-    if view_2d:
+    # no 3D module means no quad() to build the flat board from either, so the
+    # old fallback threw IndexError every frame and the page stayed blank
+    flat = view_2d or _b3() is None
+    img = None if flat else _board_image()
+    if flat:
         _draw_2d_board()
     else:
         ctx.drawImage(img if img is not None else _paint_board(), 0, 0, W, H)
@@ -2611,7 +2614,9 @@ def _bump_stats(res, vs):
     mine = "1-0" if player_side == "w" else "0-1"
     if res == "1/2-1/2":
         stats["draws"] = stats.get("draws", 0) + 1
-    elif (vs == "ai" and res == mine) or vs != "ai":
+    elif res == mine:
+        # `or vs != "ai"` made this true for every online and two-player game,
+        # so a loss was recorded as a win on the device and on the profile
         stats["wins"] = stats.get("wins", 0) + 1
         stats["best_level"] = max(stats.get("best_level", 1), level)
     else:
@@ -2772,18 +2777,24 @@ def net_action(raw):
         return
     if d.get("a") != "move":
         return
-    frm, to = int(d.get("f", -1)), int(d.get("t", -1))
-    promo = d.get("p", "")       # "" for an ordinary move, the piece on promotion
-    # Compare the two squares only: legal_moves reports the promotion as "",
-    # so a guest's promotion never matched and was dropped without a word.
-    legal = [(m[0], m[1]) for m in legal_moves(board, turn, ep_square, castle)]
-    if (frm, to) in legal:
-        apply_move((frm, to, promo))
-        _after_move()
-    else:
-        # the guest's board and ours disagree. Rather than both sitting there,
-        # send our position at once so the guest snaps back onto it.
+    try:
+        frm, to = int(d.get("f", -1)), int(d.get("t", -1))
+    except Exception:
+        return
+    promo = str(d.get("p", "") or "")
+    legal = legal_moves(board, turn, ep_square, castle)
+    if not any(m[0] == frm and m[1] == to for m in legal):
         _push_state()
+        return
+    # the promotion has to be one the rules actually offer. Anything else -
+    # "" or "k" - used to be written straight onto the board.
+    allowed = {m[2] for m in legal if m[0] == frm and m[1] == to and m[2]}
+    if allowed:
+        promo = promo if promo in allowed else "q"
+    else:
+        promo = ""
+    apply_move((frm, to, promo))
+    _after_move()
 
 
 _push_state = lambda: None

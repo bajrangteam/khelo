@@ -865,8 +865,12 @@ def set_net_ludo(on, host, seat):
     except Exception:
         n = -1
     if n >= 0:
+        # only take a seat that is actually known. The page pushes
+        # setNetFn(true, true, 0) on every meta update, which used to slam a
+        # promoted host back to seat 0 a tenth of a second after migration
+        # had given it its real one.
         net_seat = n
-    elif host:
+    elif host and net_seat < 0:
         net_seat = 0                    # a fresh host plays the first colour
 
 
@@ -962,6 +966,11 @@ def _roll_face():
     return _rng.choices(faces, weights=[DICE_PCT[f] for f in faces])[0]
 
 
+def roll_rect_json():
+    """Where the ROLL button is right now, so the page need not guess."""
+    return json.dumps([ROLL_RECT[0], ROLL_RECT[1], ROLL_RECT[2], ROLL_RECT[3]])
+
+
 def roll():
     global rolling, roll_t, dice, can_roll, sixes_in_a_row
     if state != "play" or anims or rolling > 0 or not can_roll:
@@ -1049,12 +1058,14 @@ def _next_seat(n):
 
 def _pass_turn():
     global turn, can_roll, moves, message, sixes_in_a_row, turn_clock
-    sixes_in_a_row = 0
     turn_clock = 0.0
     if dice == 6:
-        can_roll = True          # a 6 always earns another go
+        # a 6 earns another go, but it is still one of the three - resetting
+        # the streak here let a blocked player roll sixes for ever
+        can_roll = True
         moves = []
         return
+    sixes_in_a_row = 0
     turn = _next_seat(turn)
     moves = []
     can_roll = True
@@ -1166,7 +1177,10 @@ def _finish_move(a):
                 finishers.append(c2)      # the last one left is last
             winner = finishers[0] if finishers else c
             state = "over"
-            _bump_stats(True)
+            # it used to be _bump_stats(True) always, so every match - won or
+            # lost - was counted as a win on the device and on the profile
+            me = net_seat if (net_on and net_seat >= 0) else 0
+            _bump_stats(bool(finishers) and finishers[0] == me)
             message = _order_text()
             _confetti[:] = [] if RULES.get("reduced_motion") else [
                 {"x": _rng.uniform(0, W), "y": _rng.uniform(-H, 0),
@@ -1339,10 +1353,11 @@ def tap(x, y):
                 _sound("click")
                 if tag == "back":
                     state = "mode"
-                else:
+                elif tag in ("2", "3", "4"):
                     globals()["mode"] = "single"
                     globals()["player_count"] = int(tag)
                     state = "setup"
+                # anything else is a stale hit from the previous screen
                 return
         return
 
@@ -2391,10 +2406,20 @@ def _draw_move_hints():
 
 
 def _leave_game():
-    """Back to the mode screen from anywhere in a round."""
-    global state, winner
+    """Back to the mode screen from anywhere in a round.
+
+    It used to clear only the animations. A die still tumbling, or an
+    auto-move already queued, then resolved on the menu screen - it could even
+    finish the match and book a win while the player was looking at the mode
+    picker.
+    """
+    global state, winner, rolling, auto_move_t, moves, can_roll
     winner = None
     anims[:] = []
+    rolling = 0.0
+    auto_move_t = -1.0
+    moves = []
+    can_roll = False
     state = "mode"
 
 
@@ -2425,7 +2450,9 @@ def _draw_hud():
     _draw_die()
 
     if state == "play":
-        ready = can_roll and rolling <= 0 and not anims and (mine or not net_host)
+        # `or not net_host` made this always true on a guest device, so every
+        # guest saw a lit ROLL button on every other player's turn
+        ready = can_roll and rolling <= 0 and not anims and mine
         if ready:
             label = "ROLL"
         elif not mine:

@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
-  <link rel="stylesheet" href="style.css?v=71">
+  <link rel="stylesheet" href="style.css?v=72">
 </head>
 <body>
   <main class="stage">
@@ -107,7 +107,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=71";
+      from "../../auth.js?v=72";
 
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
@@ -120,7 +120,7 @@
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
 
-    import("../../friends.js?v=71").then((F) => {
+    import("../../friends.js?v=72").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
@@ -130,8 +130,8 @@
 
 
 
-    import("../../room-chat.js?v=71").then(function (M) {
-      RoomChat = M;
+    import("../../room-chat.js?v=72").then(function (M) {
+      window.RoomChat = M;
       try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
     }).catch(function () {});
 
@@ -225,10 +225,10 @@
     // in the module above, so the helper has to be declared HERE. It sat in
     // the module - a different scope entirely - so the room called a function
     // it could not see, and the try/catch hid that.
-    var RoomChat = null;
+    // one place for it: the module block sets window.RoomChat too
     function chatOpen(code, host, nm) {
-      import("../../room-chat.js?v=71").then(function (M) {
-        RoomChat = M;
+      import("../../room-chat.js?v=72").then(function (M) {
+        window.RoomChat = M;
         try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
         return M.open(code, host, nm);
       }).catch(function (e) {
@@ -247,7 +247,7 @@
     var lastPush = 0, lastSnap = "", roundStarted = false;
 
     function mpLoad() {
-      if (!mpModule) mpModule = import("./mp.js?v=71");
+      if (!mpModule) mpModule = import("./mp.js?v=72");
       return mpModule;
     }
     window.__mpLoad = mpLoad;   // the module block needs this one too
@@ -295,7 +295,7 @@
         // shadows. Python draws the overlays on top of it.
         try {
           ltext.textContent = "Setting the board…";
-          var B3 = await import("./board3d.js?v=71");
+          var B3 = await import("./board3d.js?v=72");
           var c3 = document.createElement("canvas");
           var r = canvas.getBoundingClientRect();
           await B3.init(c3, Math.round(r.width), Math.round(r.height),
@@ -312,7 +312,7 @@
         fill.style.width = "55%";
         ltext.textContent = "Reading the board…";
         // versioned, or a browser that cached yesterday's board keeps drawing it
-        var source = await (await fetch("game.py?v=71")).text();
+        var source = await (await fetch("game.py?v=72")).text();
         await pyodide.runPythonAsync(source);
         fill.style.width = "85%";
 
@@ -629,7 +629,7 @@
     async function friendsLoad() {
       if (window.kheloFriends) return window.kheloFriends;
       try {
-        window.kheloFriends = await import("../../friends.js?v=71");
+        window.kheloFriends = await import("../../friends.js?v=72");
         return window.kheloFriends;
       } catch (e) { return null; }
     }
@@ -838,7 +838,7 @@
         await M.leave();
       } catch (e) {}
       mpLive = false; roundStarted = false; mpHost = false;
-      if (RoomChat) RoomChat.close();
+      if (window.RoomChat) window.RoomChat.close();
       try { localStorage.removeItem("khelo_room"); } catch (e) {}
       if (window.kheloSetPresence) window.kheloSetPresence("");
       document.getElementById("mp-panel").classList.add("is-hidden");
@@ -901,6 +901,6 @@
     boot();
   })();
   </script>
-  <script type="module" src="../../invite-popup.js?v=71"></script>
+  <script type="module" src="../../invite-popup.js?v=72"></script>
 </body>
 </html>
