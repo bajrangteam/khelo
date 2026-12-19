@@ -102,6 +102,20 @@ def _filerank(i):
     return i % 8, i // 8
 
 
+def _disp_rc(sq):
+    """
+    Row and column as they appear on THIS player's screen.
+
+    The 3D board turns the camera round for the player who has Black. The flat
+    board had no such thing, so a guest on the 2D view saw the host's board and
+    had to play from the far side.
+    """
+    f, r = _filerank(sq)
+    if _net_on and _net_side == "b":
+        return 7 - f, 7 - r
+    return f, r
+
+
 def _on(i):
     return 0 <= i < 64
 
@@ -1031,6 +1045,8 @@ def _sq_at(x, y):
         f = int((x - x0) // cell)
         r = int((y - y0) // cell)
         if 0 <= f < 8 and 0 <= r < 8:
+            if _net_on and _net_side == "b":
+                f, r = 7 - f, 7 - r
             return r * 8 + f
         return -1
     b3 = _b3()
@@ -1539,14 +1555,14 @@ def _draw_2d_board():
 
     if highlight_last and last_move:
         for sq in last_move:
-            f, r = _filerank(sq)
+            f, r = _disp_rc(sq)
             ctx.globalAlpha = 0.35
             ctx.fillStyle = "#3fa9e0"
             ctx.fillRect(x0 + f * cell, y0 + r * cell, cell, cell)
             ctx.globalAlpha = 1.0
 
     if selected >= 0:
-        f, r = _filerank(selected)
+        f, r = _disp_rc(selected)
         ctx.strokeStyle = "#d9534f" if not legal_for_selected else "#2fa84f"
         ctx.lineWidth = max(2.5, cell * 0.08)
         ctx.strokeRect(x0 + f * cell + 2, y0 + r * cell + 2, cell - 4, cell - 4)
@@ -1554,13 +1570,13 @@ def _draw_2d_board():
     if not result and in_check(board, turn):
         k = king_square(board, turn)
         if k >= 0:
-            f, r = _filerank(k)
+            f, r = _disp_rc(k)
             ctx.fillStyle = "rgba(232,69,60,0.45)"
             ctx.fillRect(x0 + f * cell, y0 + r * cell, cell, cell)
 
     if show_moves:
         for mv in legal_for_selected:
-            f, r = _filerank(mv[1])
+            f, r = _disp_rc(mv[1])
             cx = x0 + (f + 0.5) * cell
             cy = y0 + (r + 0.5) * cell
             ctx.beginPath()
@@ -1572,7 +1588,7 @@ def _draw_2d_board():
     for i, p in enumerate(board):
         if p == ".":
             continue
-        f, r = _filerank(i)
+        f, r = _disp_rc(i)
         cx = x0 + (f + 0.5) * cell
         cy = y0 + (r + 0.5) * cell
         _flat_piece(p, cx, cy, cell, st)
