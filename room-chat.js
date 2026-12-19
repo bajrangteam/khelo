@@ -441,14 +441,54 @@ async function onMic() {
   }
 }
 
+function micProblem(e) {
+  const name = (e && e.name) || "";
+  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+    return "Microphone permission was refused. Open the padlock in the " +
+           "address bar, allow the microphone, then reload.";
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return "No microphone found on this device.";
+  }
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return "Another app is using the microphone. Close it and try again.";
+  }
+  if (name === "OverconstrainedError") {
+    return "This microphone does not accept the audio settings.";
+  }
+  if (!navigator.mediaDevices) {
+    return "This browser does not offer microphone access. The site must be " +
+           "opened over https.";
+  }
+  return "Microphone could not start" +
+         (e && e.message ? ": " + e.message : ".");
+}
+
 async function startVoice() {
-  try { setMic("asking");
-    localStream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true,
-               autoGainControl: true },
-      video: false,
-    });
-  } catch (e) { setMic("denied"); return; }
+  setMic("asking");
+  const wanted = { audio: { echoCancellation: true, noiseSuppression: true,
+                            autoGainControl: true }, video: false };
+  try {
+    localStream = await navigator.mediaDevices.getUserMedia(wanted);
+  } catch (e) {
+    // Some phones refuse the echo-cancelling options but are happy with a
+    // plain audio request. Try that before giving up.
+    if (e && (e.name === "OverconstrainedError" ||
+              e.name === "NotSupportedError" ||
+              e.name === "TypeError")) {
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (e2) {
+        setMic("denied");
+        say("bad", micProblem(e2));
+        return;
+      }
+    } else {
+      setMic("denied");
+      say("bad", micProblem(e));
+      return;
+    }
+  }
 
   iceServers = await getIceServers();
   setMic("connecting");

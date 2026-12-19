@@ -2112,6 +2112,20 @@ def _blit_dice3d(x, y, w, h):
                 oc = off.getContext("2d")
                 oc.drawImage(js.dice3d.canvas, 0, 0,
                              int(round(w * DPR)), int(round(h * DPR)))
+                # If WebGL is not really working on this device the canvas is
+                # blank, and copying it gives a blank die. Check one pixel
+                # before trusting it, and let the flat face draw instead.
+                blank = False
+                try:
+                    probe = oc.getImageData(int(round(w * DPR / 2)),
+                                            int(round(h * DPR / 2)), 1, 1).data
+                    blank = len(probe) < 4 or probe[3] == 0
+                except Exception:
+                    blank = False
+                if blank:
+                    _die_copy = None
+                    _die_copy_key = None
+                    return False
                 _die_copy = off
                 _die_copy_key = key
             else:
