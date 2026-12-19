@@ -951,12 +951,21 @@ def roll():
 
 
 def _void_turn():
-    """The third six in a row: the turn ends with nothing moved."""
-    global dice
+    """
+    The third six in a row: the turn ends with nothing moved.
+
+    _pass_turn writes "so-and-so to roll", which wiped out the explanation.
+    The player was left looking at a turn that had simply vanished, so the
+    reason is put back afterwards.
+    """
+    global dice, message
+    who = names[cur()]           # the player who rolled them, not the next one
     saved = dice
     dice = 0                     # so _pass_turn does not hand out another go
     _pass_turn()
     dice = saved
+    message = "%s rolled %d sixes - turn void." % (
+        who, int(RULES.get("six_limit") or 3))
 
 
 def _after_roll():
