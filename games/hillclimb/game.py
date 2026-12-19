@@ -299,6 +299,8 @@ _cam = 0.0
 _cam_y = 0.0
 _flash = 0.0
 
+_phys_ok = False            # true once Box2D has the car
+_phys_built_for = ""        # which level and car the world was built for
 rear = {"x": START_X, "y": 0.0, "vx": 0.0, "vy": 0.0, "contact": True, "spin": 0.0}
 front = {"x": START_X + 64.0, "y": 0.0, "vx": 0.0, "vy": 0.0, "contact": True, "spin": 0.0}
 
@@ -574,7 +576,64 @@ def _solve_ground(w, dt):
         w["contact"] = True
 
 
+def _phys_prepare():
+    """
+    Hand the terrain and the car to Box2D, once per level.
+
+    The terrain is sampled from the same function the drawing uses, so what
+    you see is exactly what the wheels roll on.
+    """
+    global _phys_ok, _phys_built_for
+    try:
+        # this game imports js directly, so there is no JS flag to check
+        p = getattr(js, "phys", None)
+        if p is None or not p.ok():
+            return False
+        key = "%d|%d" % (level_index, vehicle_index)
+        if _phys_built_for != key:
+            pts = []
+            x = -400.0
+            while x < 60000.0:
+                pts.append([x, terrain(x)])
+                x += 24.0
+            if not p.ensure(pts, key):
+                return False
+            p.reset(START_X + 32.0, terrain(START_X + 32.0) - 70.0)
+            _phys_built_for = key
+        _phys_ok = True
+        return True
+    except Exception:
+        _phys_ok = False
+        return False
+
+
+def _phys_substep(dt, throttle):
+    """One frame of Box2D. False means fall back to the built-in solver."""
+    global _phys_ok
+    if not _phys_ok:
+        return False
+    try:
+        st = js.phys.step(float(dt), float(throttle))
+        if not st:
+            return False
+        # the rest of the game still reads these two dicts, so keep them true:
+        # the camera, the drawing, the crash test and the finish line all use
+        # them, and none of them had to change
+        rear["x"], rear["y"] = float(st.rx), float(st.ry)
+        front["x"], front["y"] = float(st.fx), float(st.fy)
+        rear["spin"], front["spin"] = float(st.ra), float(st.fa)
+        rear["vx"] = front["vx"] = float(st.vx)
+        rear["vy"] = front["vy"] = float(st.vy)
+        rear["contact"] = front["contact"] = True
+        return True
+    except Exception:
+        _phys_ok = False
+        return False
+
+
 def _substep(dt, throttle):
+    if _phys_substep(dt, throttle):
+        return
     v = _vehicle()
     dx = front["x"] - rear["x"]
     dy = front["y"] - rear["y"]
@@ -679,8 +738,10 @@ def _new_obstacles(i):
 
 
 def _begin_play():
-    global screen
+    global screen, _phys_built_for
     reset_run()
+    _phys_built_for = ""       # a new run gets a fresh world
+    _phys_prepare()
     screen = "playing"
     _sound("start")
 
