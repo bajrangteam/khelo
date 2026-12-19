@@ -216,6 +216,7 @@ html.fs-on #hud { border-radius: 0; }
 .mp-panel.is-hidden { display: none; }
 
 .mp-card {
+  position: relative;
   width: min(360px, 100%);
   background: rgba(12, 20, 42, 0.98);
   border: 1px solid rgba(150, 180, 240, 0.22);

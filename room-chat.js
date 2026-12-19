@@ -463,12 +463,14 @@ function stopVoice() {
 
 /** Join the room's conversation. Call when a room opens. */
 export async function open(code, hostFlag, name) {
-  await ready();
   room = String(code || "").toUpperCase();
   isHost = !!hostFlag;
   myName = name || myName;
-  chatRef = api.ref(db, `rooms/${room}/chat`);
+  // the button appears at once: if the connection is slow the player should
+  // still see that there is a way to talk
   if (fab) fab.classList.add("kc-on");
+  await ready();
+  chatRef = api.ref(db, `rooms/${room}/chat`);
   watchChat();
   return room;
 }

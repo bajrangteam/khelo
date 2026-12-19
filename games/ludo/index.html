@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="The classic board game - 2, 3 or 4 players, or 2 against 2. Twelve house rules, six presets, colour-blind friendly marks and online rooms with a code.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Ludo", "url": "https://bajrangteam.github.io/khelo/games/ludo/", "description": "The classic board game - 2, 3 or 4 players, or 2 against 2. Twelve house rules, six presets, colour-blind friendly marks and online rooms with a code.", "genre": "Ludo", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=41">
+  <link rel="stylesheet" href="style.css?v=42">
   <script type="importmap">
   {
     "imports": {
@@ -81,6 +81,7 @@
           </div>
 
           <div id="mp-room" class="is-hidden">
+            <button class="rc-room-close" type="button" aria-label="Close" style="position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,235,210,0.12);color:#e8ddcc;font-size:20px;line-height:1;cursor:pointer;z-index:5">×</button>
             <h2>Room code</h2>
             <div id="mp-roomcode" class="mp-code">-----</div>
             <p class="mp-note">Send this to your friends, then start.</p>
@@ -460,12 +461,14 @@
       var startBtn = document.getElementById("mp-start");
       var say = function (t) { status.textContent = t || ""; };
 
-      // talking in the room - shared with the other games
-    var RoomChat = null;
-    import("../../room-chat.js?v=41").then(function (M) {
-      RoomChat = M;
-      M.attach(document.getElementById("rc-slot"));
-    }).catch(function () {});
+
+    // closing the room popup hides it; it does not leave the room
+    document.querySelectorAll(".rc-room-close").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const panel = document.getElementById("mp-panel");
+        if (panel) panel.classList.add("is-hidden");
+      });
+    });
 
     // an invite from a friend lands here as ?room=CODE - walk straight in
       (function () {
@@ -621,11 +624,7 @@
           mpLive = true;
           mpHost = M.hosting();
           // talk is optional; a failure here must not stop the room opening
-          try {
-            if (RoomChat) {
-              RoomChat.open(room, mpHost, myName || "").catch(function () {});
-            }
-          } catch (e) {}
+          try { chatOpen(room, mpHost, myName || ""); } catch (e) {}
           paintFriends(room);
 
           M.watchPlayers(function (list) {
@@ -987,6 +986,22 @@
        Python asks for a frame at a given progress and blits the result.
        ================================================================== -->
   <script type="module">
+    // Talking in the room. Declared here, at the top of the module, so every
+    // function below can see it - it used to live inside one function, and the
+    // room code that tried to open the chat could not reach it at all.
+        // Loaded on demand, so it works no matter which function runs first.
+        function chatOpen(code, host, nm) {
+          import("../../room-chat.js?v=42").then(function (M) {
+            RoomChat = M;
+            try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
+            return M.open(code, host, nm);
+          }).catch(function () {});
+        }
+    let RoomChat = null;
+    import("../../room-chat.js?v=42").then(function (M) {
+      RoomChat = M;
+      try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
+    }).catch(function () {});
     import * as THREE from 'three';
     import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -1170,7 +1185,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=41";
+      from "../../auth.js?v=42";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 
@@ -1185,7 +1200,7 @@
 
     // friends.js keeps a heartbeat so friends can see who is around, and the
     // room they are sitting in
-    import("../../friends.js?v=41").then((F) => {
+    import("../../friends.js?v=42").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";

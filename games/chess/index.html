@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
-  <link rel="stylesheet" href="style.css?v=41">
+  <link rel="stylesheet" href="style.css?v=42">
 </head>
 <body>
   <main class="stage">
@@ -68,6 +68,7 @@
           </div>
 
           <div id="mp-room" class="is-hidden">
+            <button class="rc-room-close" type="button" aria-label="Close" style="position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,235,210,0.12);color:#e8ddcc;font-size:20px;line-height:1;cursor:pointer;z-index:5">×</button>
             <h2>Room code</h2>
             <div id="mp-roomcode" class="mp-code">-----</div>
             <p class="mp-note">Send this to your friends, then start.</p>
@@ -106,7 +107,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=41";
+      from "../../auth.js?v=42";
 
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
@@ -119,7 +120,7 @@
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
 
-    import("../../friends.js?v=41").then((F) => {
+    import("../../friends.js?v=42").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
@@ -132,7 +133,15 @@
     // call, so all three games behave the same way
     let RoomChat = null;
 
-    import("../../room-chat.js?v=41").then(function (M) {
+        // Loaded on demand, so it works no matter which function runs first.
+        function chatOpen(code, host, nm) {
+          import("../../room-chat.js?v=42").then(function (M) {
+            RoomChat = M;
+            try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
+            return M.open(code, host, nm);
+          }).catch(function () {});
+        }
+    import("../../room-chat.js?v=42").then(function (M) {
       RoomChat = M;
       try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
     }).catch(function () {});
@@ -240,7 +249,7 @@
         // shadows. Python draws the overlays on top of it.
         try {
           ltext.textContent = "Setting the board…";
-          var B3 = await import("./board3d.js?v=41");
+          var B3 = await import("./board3d.js?v=42");
           var c3 = document.createElement("canvas");
           var r = canvas.getBoundingClientRect();
           await B3.init(c3, Math.round(r.width), Math.round(r.height),
@@ -257,7 +266,7 @@
         fill.style.width = "55%";
         ltext.textContent = "Reading the board…";
         // versioned, or a browser that cached yesterday's board keeps drawing it
-        var source = await (await fetch("game.py?v=41")).text();
+        var source = await (await fetch("game.py?v=42")).text();
         await pyodide.runPythonAsync(source);
         fill.style.width = "85%";
 
@@ -478,11 +487,8 @@
         paintPeople([]);
         // the conversation is a nice-to-have. If it throws, the room must
         // still open - the player list and the start button come after this.
-        try {
-          if (RoomChat) {
-            RoomChat.open(room, mpHost, myName).catch(function () {});
-          }
-        } catch (e) { /* talk is optional, the game is not */ }
+        try { chatOpen(room, mpHost, myName); }
+        catch (e) { /* talk is optional, the game is not */ }
         lastHeard = performance.now();
         // if the host has gone quiet, ask it to say where the board is
         if (guestTimer) clearInterval(guestTimer);
@@ -552,7 +558,7 @@
     async function friendsLoad() {
       if (window.kheloFriends) return window.kheloFriends;
       try {
-        window.kheloFriends = await import("../../friends.js?v=41");
+        window.kheloFriends = await import("../../friends.js?v=42");
         return window.kheloFriends;
       } catch (e) { return null; }
     }
@@ -688,6 +694,14 @@
       document.getElementById("mp-gate").classList.add("is-hidden");
       document.getElementById("mp-form").classList.remove("is-hidden");
       document.getElementById("mp-room").classList.add("is-hidden");
+    });
+
+    // closing the room popup hides it; it does not leave the room
+    document.querySelectorAll(".rc-room-close").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const panel = document.getElementById("mp-panel");
+        if (panel) panel.classList.add("is-hidden");
+      });
     });
 
     document.getElementById("mp-close").addEventListener("click", function () {

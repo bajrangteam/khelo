@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Battleground", "url": "https://bajrangteam.github.io/khelo/games/battle/", "description": "A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.", "genre": "Battle royale", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=41">
+  <link rel="stylesheet" href="style.css?v=42">
   <script type="importmap">
   {
     "imports": {
@@ -71,6 +71,7 @@
           </div>
 
           <div id="mp-room" class="is-hidden">
+            <button class="rc-room-close" type="button" aria-label="Close" style="position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,235,210,0.12);color:#e8ddcc;font-size:20px;line-height:1;cursor:pointer;z-index:5">×</button>
             <h2>Room code</h2>
             <div id="mp-roomcode" class="mp-code">-----</div>
             <p class="mp-note">Send this to your friends. The round starts when you say.</p>
@@ -97,6 +98,22 @@
 
   <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
   <script type="module">
+    // Talking in the room. Declared here, at the top of the module, so every
+    // function below can see it - it used to live inside one function, and the
+    // room code that tried to open the chat could not reach it at all.
+    let RoomChat = null;
+        // Loaded on demand, so it works no matter which function runs first.
+        function chatOpen(code, host, nm) {
+          import("../../room-chat.js?v=42").then(function (M) {
+            RoomChat = M;
+            try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
+            return M.open(code, host, nm);
+          }).catch(function () {});
+        }
+    import("../../room-chat.js?v=42").then(function (M) {
+      RoomChat = M;
+      try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
+    }).catch(function () {});
     import * as THREE from 'three';
     import * as MP from './mp.js';
 
@@ -1527,6 +1544,14 @@
               "Not set up yet - paste your Firebase config into mp.js");
           panel.classList.remove("is-hidden");
         });
+    // closing the room popup hides it; it does not leave the room
+    document.querySelectorAll(".rc-room-close").forEach(function (b) {
+      b.addEventListener("click", function () {
+        const panel = document.getElementById("mp-panel");
+        if (panel) panel.classList.add("is-hidden");
+      });
+    });
+
         document.getElementById("mp-back").addEventListener("click",
           () => panel.classList.add("is-hidden"));
 
@@ -1535,16 +1560,8 @@
         const codeEl = document.getElementById("mp-roomcode");
         const infoEl = document.getElementById("mp-roominfo");
 
-        // talking in the room - the same module chess and ludo use
-        let RoomChat = null;
-        import("../../room-chat.js?v=41").then(function (M) {
-          RoomChat = M;
-          M.attach(document.getElementById("rc-slot"));
-        }).catch(function () {});
         window.__battleChatOpen = function (code, host, nm) {
-          try {
-            if (RoomChat) RoomChat.open(code, host, nm).catch(function () {});
-          } catch (e) {}
+          try { chatOpen(code, host, nm); } catch (e) {}
         };
         const startBtn = document.getElementById("mp-start");
 
@@ -1702,7 +1719,7 @@
   </script>
 
   <script type="module">
-    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=41";
+    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=42";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 

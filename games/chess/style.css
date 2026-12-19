@@ -235,7 +235,8 @@ html.fs-on #game { border-radius: 10px; }
   background: rgba(4, 10, 24, 0.82); z-index: 9; padding: 16px; }
 .mp-panel.is-hidden { display: none; }
 .is-hidden { display: none !important; }
-.mp-card { width: min(360px, 100%); background: rgba(12, 20, 42, 0.98);
+.mp-card {
+  position: relative; width: min(360px, 100%); background: rgba(12, 20, 42, 0.98);
   border: 1px solid rgba(150, 180, 240, 0.22); border-radius: 18px;
   padding: 20px; display: flex; flex-direction: column; gap: 10px; color: #eaf2ff; }
 .mp-card h2 { margin: 0 0 2px; font-size: 19px; }
