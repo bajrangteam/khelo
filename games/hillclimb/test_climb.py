@@ -205,7 +205,9 @@ check("level 2 introduces its own obstacles",
       set(game._new_obstacles(1)) == {"crate", "trampoline"})
 
 # --- intro demo before a level with new obstacles ---
+# the card is shown once, before the first gas press, and never again
 game.screen = "menu"; game.level_index = 0; game.intro_seen = []
+game.intro_done = False
 game.start_game()
 check("a new level shows the obstacle intro first", game.screen == "intro")
 check("the intro lists the new obstacles", len(game._intro_new) >= 1)
@@ -216,8 +218,13 @@ check("the intro demo animates", game._intro_t > 0)
 game.gas(True)
 check("gas starts the level from the intro", game.screen == "playing")
 check("the intro is remembered", 0 in game.intro_seen)
+check("and never comes back anywhere", game.intro_done is True)
 game.back_to_menu(); game.start_game()
 check("the intro does not repeat once seen", game.screen == "playing")
+# not even on a level the player has never opened
+game.back_to_menu(); game.level_index = 3; game.start_game()
+check("the intro does not come back on a new level either",
+      game.screen != "intro")
 
 # --- spike strips: the real crash hazard ---
 game.unlocked = list(range(5)); game.level_index = 0

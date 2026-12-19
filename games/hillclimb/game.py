@@ -286,6 +286,9 @@ SAVE_KEY = "khelo_climb_save"
 # ---------------------------------------------------------------------------
 screen = "menu"          # menu | intro | playing | over | won
 intro_seen = []          # levels whose new-obstacle intro has been shown
+# once the player has pressed the gas through the card even once, it never
+# comes back - not on the next level, not on the next run
+intro_done = False
 _intro_t = 0.0
 _intro_new = []
 level_index = 0
@@ -360,6 +363,7 @@ def _save():
         "wallet": wallet, "owned": owned, "unlocked": unlocked,
         "best": best, "level": level_index, "vehicle": vehicle_index,
         "intro_seen": intro_seen,
+        "intro_done": intro_done,
     }
     try:
         js.window.localStorage.setItem(SAVE_KEY, json.dumps(data))
@@ -369,6 +373,7 @@ def _save():
 
 def _load():
     global wallet, owned, unlocked, best, level_index, vehicle_index, intro_seen
+    global intro_done
     try:
         raw = js.window.localStorage.getItem(SAVE_KEY)
     except Exception:
@@ -381,6 +386,7 @@ def _load():
         owned = list(data.get("owned", [0])) or [0]
         unlocked = list(data.get("unlocked", [0])) or [0]
         intro_seen = list(data.get("intro_seen", []))
+        intro_done = bool(data.get("intro_done", False))
         best = {int(k): int(v) for k, v in (data.get("best") or {}).items()}
         level_index = min(int(data.get("level", 0)), len(LEVELS) - 1)
         vehicle_index = int(data.get("vehicle", 0))
@@ -878,7 +884,8 @@ def _begin_play():
 
 
 def _end_intro():
-    global screen
+    global screen, intro_done
+    intro_done = True          # seen once is seen for good
     if level_index not in intro_seen:
         intro_seen.append(level_index)
         _save()
@@ -888,7 +895,7 @@ def _end_intro():
 def start_game():
     global screen, _intro_t, _intro_new
     news = _new_obstacles(level_index)
-    if news and level_index not in intro_seen:
+    if news and not intro_done and level_index not in intro_seen:
         _intro_new = news
         _intro_t = 0.0
         screen = "intro"
