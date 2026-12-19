@@ -425,13 +425,16 @@ auto_move_t = -1.0
 # The die is not fair. A 6 is twice as likely as a plain number, 1 and 4 are a
 # little likelier than the rest, and 2, 3 and 5 share what is left equally:
 #     6 -> 30%,  1 -> 15%,  4 -> 15%,  2, 3, 5 -> 13.33% each
+# A fair die. It used to be weighted - 6 came up 30% of the time, 1 and 4
+# 15% - and nothing told the player. Players who find out a board game's die is
+# loaded stop trusting the whole game, so it is honest now.
 DICE_PCT = {
-    1: 15.0,
-    2: 40.0 / 3.0,
-    3: 40.0 / 3.0,
-    4: 15.0,
-    5: 40.0 / 3.0,
-    6: 30.0,
+    1: 100.0 / 6.0,
+    2: 100.0 / 6.0,
+    3: 100.0 / 6.0,
+    4: 100.0 / 6.0,
+    5: 100.0 / 6.0,
+    6: 100.0 / 6.0,
 }
 
 
@@ -1166,10 +1169,19 @@ def _finish_move(a):
         _burst(*token_xy(c, t["i"], HOME_POS), PAL[c]["lite"])
         message = "%s got a token home!" % names[c]
 
-    if _finished(c) and c not in finishers:
+    if _won(c) and c not in finishers:
         # A player finishing no longer ends the match: the other places still
         # have to be decided, and stopping here left 2nd, 3rd and 4th blank.
-        finishers.append(c)
+        #
+        # _won() rather than _finished(), because it is the only test that
+        # knows about teams. In team mode a pair finishes together, so both
+        # partners take the place and neither is handed the dice again.
+        if mode == "team":
+            for mate in [k for k, v in teams.items() if v == teams[c]]:
+                if mate not in finishers:
+                    finishers.append(mate)
+        else:
+            finishers.append(c)
         _sound("home")
         left = _still_playing()
         if len(left) <= 1:

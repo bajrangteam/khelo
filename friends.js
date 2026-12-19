@@ -8,7 +8,7 @@
 //   presence/{uid}                 heartbeat, so friends can see who is on
 // ---------------------------------------------------------------------------
 
-import { getDb, findPlayer, ensurePlayerId } from "./auth.js?v=73";
+import { getDb, findPlayer, ensurePlayerId } from "./auth.js?v=74";
 
 const PRESENCE_MS = 45000;      // how often we say "still here"
 const ONLINE_WINDOW = 90000;    // a beat older than this is treated as gone
@@ -242,14 +242,21 @@ export function watch(cb) {
     paths.forEach((p) => {
       const ref = c.api.ref(c.db, p);
       const fn = () => { cb(); };
-      try { c.api.onValue(ref, fn); } catch (e) {}
-      watching.push(ref);
+      try {
+        const un = c.api.onValue(ref, fn);
+        watching.push(typeof un === "function" ? un : ref);
+      } catch (e) {}
     });
   }).catch(() => {});
 }
 
 export function stopWatching() {
-  watching.forEach((r) => { try { r.off ? r.off() : null; } catch (e) {} });
+  watching.forEach((un) => {
+    try {
+      if (typeof un === "function") un();
+      else if (un && typeof un.off === "function") un.off();
+    } catch (e) {}
+  });
   watching = [];
 }
 

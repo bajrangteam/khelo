@@ -7,6 +7,7 @@
 # ---------------------------------------------------------------------------
 
 import math
+import time
 import json
 import random
 
@@ -490,21 +491,30 @@ def insufficient(bd):
     bare kings, a single minor piece, two knights, and bishops that all stand
     on one colour (they can never cover both).
     """
-    minor = []
-    for i, p in enumerate(bd):
-        if p == "." or p.lower() == "k":
-            continue
-        if p.lower() in ("r", "q", "p"):
-            return False          # a rook, a queen or a pawn can mate
-        minor.append((p.lower(), i))
-    if len(minor) <= 1:
-        return True               # K vs K, or K + one minor
-    if all(m == "n" for m, _ in minor) and len(minor) == 2:
-        return True               # two knights cannot force a mate
-    if all(m == "b" for m, _ in minor):
-        colours = set(((i % 8) + (i // 8)) % 2 for _, i in minor)
-        return len(colours) == 1  # every bishop on the same colour
-    return False
+    # judge each side on its own. Pooling both sides made K+N vs K+N an
+    # instant draw, and the same for two bishops on one colour split across
+    # the board.
+    def side_cannot_mate(white):
+        minor = []
+        for i, p in enumerate(bd):
+            if p == "." or p.lower() == "k":
+                continue
+            if p.isupper() != white:
+                continue
+            if p.lower() in ("r", "q", "p"):
+                return False      # a rook, a queen or a pawn can mate
+            minor.append((p.lower(), i))
+        if not minor:
+            return True           # a bare king
+        if len(minor) == 1:
+            return True           # K + one minor
+        if all(m == "n" for m, _ in minor) and len(minor) == 2:
+            return True           # two knights cannot force a mate
+        if all(m == "b" for m, _ in minor):
+            colours = set(((i % 8) + (i // 8)) % 2 for _, i in minor)
+            return len(colours) == 1
+        return False
+    return side_cannot_mate(True) and side_cannot_mate(False)
 
 
 def _position_key():
@@ -648,9 +658,15 @@ def evaluate(bd):
 _nodes = [0]
 
 
+_search_deadline = [0.0]
+
+
 def _search(bd, side, ep, cast, depth, alpha, beta):
     _nodes[0] += 1
-    if _nodes[0] > 120000:          # keep the page responsive
+    # a node cap cannot keep the page responsive here: depth 3 only needs about
+    # 5,800 nodes, so 120,000 never fired and the search ran to the end. What
+    # actually bounds the wait is a clock.
+    if _nodes[0] % 64 == 0 and _search_deadline[0] and time.time() > _search_deadline[0]:
         return evaluate(bd)
     if depth <= 0:
         return evaluate(bd)
@@ -703,6 +719,9 @@ def best_move(side, depth):
         return random.choice(top)[1]
 
     _nodes[0] = 0
+    # 220 ms of thinking is invisible on a phone and keeps the page alive;
+    # Pyodide is 3-10x slower than CPython, so this is the only safe bound
+    _search_deadline[0] = time.time() + 0.22
     best, best_mv = (99999 if side == "b" else -99999), None
     ordered = sorted(moves, key=lambda m: (board[m[1]] != "."), reverse=True)
     for mv in ordered:
@@ -1597,11 +1616,14 @@ def _draw_2d_board():
         ctx.font = "600 %dpx %s" % (max(9, int(cell * 0.22)), FONT)
         ctx.fillStyle = "rgba(240,230,215,0.85)"
         ctx.textAlign = "center"
+        flipped = _net_on and _net_side == "b"
         for f in range(8):
-            ctx.fillText("ABCDEFGH"[f], x0 + (f + 0.5) * cell, y0 + size + cell * 0.28)
+            name = "ABCDEFGH"[7 - f] if flipped else "ABCDEFGH"[f]
+            ctx.fillText(name, x0 + (f + 0.5) * cell, y0 + size + cell * 0.28)
         ctx.textAlign = "right"
         for r in range(8):
-            ctx.fillText(str(8 - r), x0 - cell * 0.16, y0 + (r + 0.5) * cell)
+            rank = (r + 1) if flipped else (8 - r)
+            ctx.fillText(str(rank), x0 - cell * 0.16, y0 + (r + 0.5) * cell)
 
     return x0, y0, x0 + size, y0 + size
 
