@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
-  <link rel="stylesheet" href="style.css?v=61">
+  <link rel="stylesheet" href="style.css?v=62">
 </head>
 <body>
   <main class="stage">
@@ -107,7 +107,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=61";
+      from "../../auth.js?v=62";
 
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
@@ -120,7 +120,7 @@
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
 
-    import("../../friends.js?v=61").then((F) => {
+    import("../../friends.js?v=62").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
@@ -130,7 +130,7 @@
 
 
 
-    import("../../room-chat.js?v=61").then(function (M) {
+    import("../../room-chat.js?v=62").then(function (M) {
       RoomChat = M;
       try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
     }).catch(function () {});
@@ -141,7 +141,15 @@
     // device: the host never learned it had been played and the two boards
     // drifted apart turn after turn.
     window.netAction = function (payload) {
-      mpLoad().then(function (M) {
+      // mpLoad lives in the plain script block, which is a different scope.
+      // Calling it directly here threw "mpLoad is not defined" and every
+      // guest move died on the way out.
+      var load = window.__mpLoad;
+      if (!load) {
+        console.error("khelo: the room module is not loaded yet");
+        return;
+      }
+      load().then(function (M) {
         if (M && M.sendAction) M.sendAction(payload);
       }).catch(function () {});
     };
@@ -219,7 +227,7 @@
     // it could not see, and the try/catch hid that.
     var RoomChat = null;
     function chatOpen(code, host, nm) {
-      import("../../room-chat.js?v=61").then(function (M) {
+      import("../../room-chat.js?v=62").then(function (M) {
         RoomChat = M;
         try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
         return M.open(code, host, nm);
@@ -239,9 +247,10 @@
     var lastPush = 0, lastSnap = "", roundStarted = false;
 
     function mpLoad() {
-      if (!mpModule) mpModule = import("./mp.js?v=60");
+      if (!mpModule) mpModule = import("./mp.js?v=62");
       return mpModule;
     }
+    window.__mpLoad = mpLoad;   // the module block needs this one too
 
     function say(t) {
       var el = document.getElementById("mp-msg");
@@ -286,7 +295,7 @@
         // shadows. Python draws the overlays on top of it.
         try {
           ltext.textContent = "Setting the board…";
-          var B3 = await import("./board3d.js?v=61");
+          var B3 = await import("./board3d.js?v=62");
           var c3 = document.createElement("canvas");
           var r = canvas.getBoundingClientRect();
           await B3.init(c3, Math.round(r.width), Math.round(r.height),
@@ -303,7 +312,7 @@
         fill.style.width = "55%";
         ltext.textContent = "Reading the board…";
         // versioned, or a browser that cached yesterday's board keeps drawing it
-        var source = await (await fetch("game.py?v=61")).text();
+        var source = await (await fetch("game.py?v=62")).text();
         await pyodide.runPythonAsync(source);
         fill.style.width = "85%";
 
@@ -612,7 +621,7 @@
     async function friendsLoad() {
       if (window.kheloFriends) return window.kheloFriends;
       try {
-        window.kheloFriends = await import("../../friends.js?v=61");
+        window.kheloFriends = await import("../../friends.js?v=62");
         return window.kheloFriends;
       } catch (e) { return null; }
     }
@@ -884,6 +893,6 @@
     boot();
   })();
   </script>
-  <script type="module" src="../../invite-popup.js?v=61"></script>
+  <script type="module" src="../../invite-popup.js?v=62"></script>
 </body>
 </html>
