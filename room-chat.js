@@ -42,6 +42,14 @@ function randomId(n) {
   return s;
 }
 
+function withTimeout(promise, ms, what) {
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(what + " timed out")), ms)),
+  ]);
+}
+
 async function ready() {
   if (db) return;
   const appMod = await import(`${SDK}/firebase-app.js`);
@@ -479,13 +487,16 @@ async function startVoice() {
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     try {
-      await api.set(api.ref(db, `rooms/${room}/rtc/host`), {
+      // a write to a database that cannot be reached never resolves and never
+      // rejects - it just hangs, and the button sat on "Connecting…" for ever
+      await withTimeout(api.set(api.ref(db, `rooms/${room}/rtc/host`), {
         offer: { type: offer.type, sdp: offer.sdp }, at: Date.now(),
-      });
+      }), 8000, "the offer");
     } catch (e) {
-      // usually the database rules: rtc/ is not allowed, so nothing is
-      // exchanged and both sides would wait for ever
       setMic("failed");
+      say("bad", "Could not reach the room database (" +
+                 (e && e.message ? e.message : "no answer") +
+                 "). Check the Firebase rules.");
       return;
     }
     api.onValue(api.ref(db, `rooms/${room}/rtc/guest/answer`), async (snap) => {
@@ -502,10 +513,13 @@ async function startVoice() {
         const ans = await pc.createAnswer();
         await pc.setLocalDescription(ans);
         try {
-          await api.set(api.ref(db, `rooms/${room}/rtc/guest/answer`),
-                        { type: ans.type, sdp: ans.sdp, at: Date.now() });
+          await withTimeout(api.set(api.ref(db, `rooms/${room}/rtc/guest/answer`),
+                        { type: ans.type, sdp: ans.sdp, at: Date.now() }),
+                        8000, "the answer");
         } catch (e) {
           setMic("failed");
+          say("bad", "Could not reach the room database (" +
+                     (e && e.message ? e.message : "no answer") + ").");
         }
       } catch (e) {}
     });
