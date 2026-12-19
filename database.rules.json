@@ -29,6 +29,20 @@
             ".write": "auth != null",
             ".validate": "newData.hasChild('payload') && newData.child('payload').isString() && newData.child('payload').val().length < 500"
           }
+        },
+        "chat": {
+          "$msg": {
+            ".read": "auth != null",
+            ".write": "auth != null",
+            ".validate": "newData.hasChildren(['n','t','at']) && newData.child('t').isString() && newData.child('t').val().length <= 240"
+          }
+        },
+        "rtc": {
+          "$who": {
+            ".read": "auth != null",
+            ".write": "auth != null",
+            ".validate": "newData.hasChildren() || !newData.exists()"
+          }
         }
       }
     },

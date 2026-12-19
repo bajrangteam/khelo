@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
-  <link rel="stylesheet" href="style.css?v=36">
+  <link rel="stylesheet" href="style.css?v=37">
 </head>
 <body>
   <main class="stage">
@@ -74,6 +74,21 @@
             <div class="mp-sep"></div>
             <p id="mp-roominfo" class="mp-status">Connecting…</p>
             <div id="mp-list" class="mp-list"></div>
+            <div class="mp-sep"></div>
+            <p class="mp-label">Talk</p>
+            <div id="ch-box" class="ch-box">
+              <div id="ch-log" class="ch-log"></div>
+              <div class="ch-row">
+                <input id="ch-input" class="ch-input" type="text"
+                       maxlength="240" placeholder="Say something…"
+                       autocomplete="off" />
+                <button id="ch-send" class="ch-send" type="button">Send</button>
+              </div>
+              <button id="ch-mic" class="ch-mic" type="button">
+                <span id="ch-mic-dot" class="ch-dot"></span>
+                <span id="ch-mic-text">Start voice</span>
+              </button>
+            </div>
             <div id="mp-invites-box" class="is-hidden">
               <p class="mp-label">Invites waiting for you</p>
               <div id="mp-invites" class="mp-list"></div>
@@ -103,7 +118,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=36";
+      from "../../auth.js?v=37";
 
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
@@ -116,13 +131,74 @@
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
 
-    import("../../friends.js?v=36").then((F) => {
+    import("../../friends.js?v=37").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
       try { saved = localStorage.getItem("khelo_room") || ""; } catch (e) {}
       F.setPresence(saved).catch(() => {});
     }).catch(() => {});
+
+    // ---- talking in the room ------------------------------------------
+    let chatMod = null, chatReady = false, micOn = false;
+
+    async function chatLoad() {
+      if (chatMod) return chatMod;
+      chatMod = await import("./chat.js?v=37");
+      return chatMod;
+    }
+
+    function chLine(m) {
+      const d = document.createElement("div");
+      d.className = "ch-msg" + (m.mine ? " ch-mine" : "");
+      const who = document.createElement("span");
+      who.className = "ch-who";
+      who.textContent = m.mine ? "You" : m.name;
+      const body = document.createElement("span");
+      body.className = "ch-body";
+      body.textContent = m.text;
+      d.appendChild(who); d.appendChild(body);
+      return d;
+    }
+
+    async function chatOpen(code) {
+      const C = await chatLoad();
+      await C.open(code, mpHost);
+      chatReady = true;
+      C.watchChat(function (list) {
+        const log = document.getElementById("ch-log");
+        if (!log) return;
+        const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+        log.innerHTML = "";
+        list.forEach(function (m) { log.appendChild(chLine(m)); });
+        if (atBottom) log.scrollTop = log.scrollHeight;
+      });
+    }
+
+    function chatClose() {
+      if (chatMod && chatMod.close) chatMod.close();
+      chatReady = false; micOn = false;
+      const log = document.getElementById("ch-log");
+      if (log) log.innerHTML = "";
+      setMic("off");
+    }
+
+    function setMic(state) {
+      const dot = document.getElementById("ch-mic-dot");
+      const txt = document.getElementById("ch-mic-text");
+      const btn = document.getElementById("ch-mic");
+      if (!dot || !txt || !btn) return;
+      const words = {
+        off: "Start voice", asking: "Allow the microphone…",
+        connecting: "Connecting…", waiting: "Waiting for the other player…",
+        live: "Voice on", muted: "Muted", failed: "Voice failed - tap to retry",
+        denied: "Microphone blocked", unsupported: "This browser cannot call",
+      };
+      txt.textContent = words[state] || state;
+      btn.className = "ch-mic" + (state === "live" || state === "muted" ? " ch-mic-on" : "");
+      dot.className = "ch-dot" + (state === "live" ? " ch-dot-live" : "") +
+                      (state === "muted" ? " ch-dot-muted" : "");
+    }
 
     // ---- how a guest's move reaches the host --------------------------
     // game.py's _send() calls these two. Neither was ever defined, so every
@@ -227,7 +303,7 @@
         // shadows. Python draws the overlays on top of it.
         try {
           ltext.textContent = "Setting the board…";
-          var B3 = await import("./board3d.js?v=36");
+          var B3 = await import("./board3d.js?v=37");
           var c3 = document.createElement("canvas");
           var r = canvas.getBoundingClientRect();
           await B3.init(c3, Math.round(r.width), Math.round(r.height),
@@ -244,7 +320,7 @@
         fill.style.width = "55%";
         ltext.textContent = "Reading the board…";
         // versioned, or a browser that cached yesterday's board keeps drawing it
-        var source = await (await fetch("game.py?v=36")).text();
+        var source = await (await fetch("game.py?v=37")).text();
         await pyodide.runPythonAsync(source);
         fill.style.width = "85%";
 
@@ -315,6 +391,30 @@
               "        _f = 'abcdefgh'.index(_n[0]); _r = 8 - int(_n[1])\n" +
               "        _cx, _cy, _s = _piece_pos(_r * 8 + _f)\n" +
               "        tap(_cx, _cy)");
+          }
+          if (want === "room") {
+            document.getElementById("mp-panel").classList.remove("is-hidden");
+            document.getElementById("mp-gate").classList.add("is-hidden");
+            document.getElementById("mp-form").classList.add("is-hidden");
+            document.getElementById("mp-room").classList.remove("is-hidden");
+            document.getElementById("mp-roomcode").textContent = "KCP5X";
+            document.getElementById("mp-list").innerHTML =
+              '<div class="mp-list-row"><span class="mp-list-name">Shivam_Baliyan</span></div>';
+            var lg = document.getElementById("ch-log");
+            var demo = [
+              { mine: false, name: "Shivam_Baliyan", text: "all the best" },
+              { mine: true, text: "you too, good game" },
+              { mine: false, name: "Shivam_Baliyan", text: "voice on?" },
+            ];
+            demo.forEach(function (m) {
+              var d = document.createElement("div");
+              d.className = "ch-msg" + (m.mine ? " ch-mine" : "");
+              d.innerHTML = '<span class="ch-who">' +
+                (m.mine ? "You" : m.name) + '</span>' +
+                '<span class="ch-body"></span>';
+              d.querySelector(".ch-body").textContent = m.text;
+              lg.appendChild(d);
+            });
           }
           if (want === "promo") {
             pyodide.runPython(
@@ -436,6 +536,7 @@
         if (waitNote) waitNote.classList.toggle("is-hidden", mpHost);
         paintFriends(room);
         paintInvites();
+        chatOpen(room).catch(function () {});
         lastHeard = performance.now();
         // if the host has gone quiet, ask it to say where the board is
         if (guestTimer) clearInterval(guestTimer);
@@ -505,7 +606,7 @@
     async function friendsLoad() {
       if (window.kheloFriends) return window.kheloFriends;
       try {
-        window.kheloFriends = await import("../../friends.js?v=36");
+        window.kheloFriends = await import("../../friends.js?v=37");
         return window.kheloFriends;
       } catch (e) { return null; }
     }
@@ -672,6 +773,42 @@
       begin(code);
     });
 
+    document.getElementById("ch-send").addEventListener("click", function () {
+      const box = document.getElementById("ch-input");
+      if (!box || !chatReady || !chatMod) return;
+      chatMod.sendChat(box.value, myName);
+      box.value = "";
+      box.focus();
+    });
+    document.getElementById("ch-input").addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault();
+        document.getElementById("ch-send").click(); }
+    });
+
+    document.getElementById("ch-mic").addEventListener("click", async function () {
+      if (!chatReady || !chatMod) return;
+      if (!chatMod.voiceSupported()) { setMic("unsupported"); return; }
+      if (chatMod.voiceOn()) {
+        if (micOn) {                       // already on: this is a mute toggle
+          const live = chatMod.toggleMute();
+          micOn = live === false ? false : true;
+          setMic(live === false ? "muted" : "live");
+        }
+        return;
+      }
+      micOn = true;
+      await chatMod.startVoice(setMic, function (stream) {
+        let a = document.getElementById("ch-audio");
+        if (!a) {
+          a = document.createElement("audio");
+          a.id = "ch-audio"; a.autoplay = true;
+          document.body.appendChild(a);
+        }
+        a.srcObject = stream;
+        a.play().catch(function () {});
+      });
+    });
+
     document.getElementById("mp-start").addEventListener("click", async function () {
       if (!mpHost) return;                 // a guest cannot start the game
       try {
@@ -691,6 +828,7 @@
         await M.leave();
       } catch (e) {}
       mpLive = false; roundStarted = false; mpHost = false;
+      chatClose();
       try { localStorage.removeItem("khelo_room"); } catch (e) {}
       if (window.kheloSetPresence) window.kheloSetPresence("");
       document.getElementById("mp-panel").classList.add("is-hidden");

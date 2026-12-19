@@ -432,3 +432,119 @@ html.fs-on #game { border-radius: 10px; }
   font-weight: 800;
   letter-spacing: 0.08em;
 }
+
+/* ---- talking in the room ------------------------------------------------ */
+.ch-box { display: flex; flex-direction: column; gap: 8px; }
+
+.ch-log {
+  max-height: 150px;
+  min-height: 64px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(12, 9, 6, 0.55);
+  border: 1px solid rgba(255, 235, 210, 0.10);
+  -webkit-overflow-scrolling: touch;
+}
+
+.ch-msg {
+  font-size: 13px;
+  line-height: 1.35;
+  color: #f0e8dc;
+  word-break: break-word;
+}
+.ch-msg.ch-mine { text-align: right; }
+
+.ch-who {
+  display: inline-block;
+  margin-right: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #9d8d78;
+}
+.ch-msg.ch-mine .ch-who { order: 2; margin: 0 0 0 6px; }
+.ch-body { display: inline; }
+
+.ch-row { display: flex; gap: 8px; }
+
+.ch-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: #f4ecdf;
+  background: rgba(18, 13, 9, 0.9);
+  border: 1px solid rgba(255, 235, 210, 0.16);
+  border-radius: 9px;
+}
+.ch-input::placeholder { color: #7f7264; }
+.ch-input:focus {
+  outline: none;
+  border-color: rgba(47, 168, 79, 0.7);
+  box-shadow: 0 0 0 2px rgba(47, 168, 79, 0.18);
+}
+
+.ch-send {
+  flex: 0 0 auto;
+  padding: 10px 16px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #06210f;
+  background: #2fa84f;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.ch-send:active { transform: translateY(1px); }
+
+.ch-mic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  padding: 11px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #efe4d6;
+  background: rgba(38, 27, 18, 0.95);
+  border: 1px solid rgba(255, 235, 210, 0.16);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.ch-mic-on {
+  background: rgba(24, 74, 40, 0.95);
+  border-color: rgba(47, 168, 79, 0.65);
+  color: #d9ffe6;
+}
+
+.ch-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #6b5d4d;
+  flex: 0 0 auto;
+}
+.ch-dot-live {
+  background: #34d058;
+  box-shadow: 0 0 0 0 rgba(52, 208, 88, 0.7);
+  animation: chPulse 1.8s ease-out infinite;
+}
+.ch-dot-muted { background: #e0a03a; }
+
+@keyframes chPulse {
+  0%   { box-shadow: 0 0 0 0 rgba(52, 208, 88, 0.55); }
+  70%  { box-shadow: 0 0 0 9px rgba(52, 208, 88, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(52, 208, 88, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ch-dot-live { animation: none; }
+}
