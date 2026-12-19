@@ -121,6 +121,42 @@ const CSS = `
   100% { box-shadow: 0 0 0 0 rgba(52,208,88,0); }
 }
 @media (prefers-reduced-motion: reduce) { .kc-dot-live { animation: none; } }
+
+/* a way to talk once the match has started */
+.kc-fab {
+  position: fixed; right: 14px; bottom: 14px; z-index: 60;
+  width: 52px; height: 52px; border-radius: 50%; border: 0;
+  background: #2fa84f; color: #06210f; font-size: 22px; line-height: 1;
+  cursor: pointer; display: none; align-items: center; justify-content: center;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+}
+.kc-fab.kc-on { display: flex; }
+.kc-fab:active { transform: translateY(1px); }
+
+.kc-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 61;
+  padding: 14px 14px 18px;
+  background: rgba(18, 13, 9, 0.98);
+  border-top: 1px solid rgba(255, 235, 210, 0.22);
+  border-radius: 16px 16px 0 0;
+  transform: translateY(110%);
+  transition: transform 180ms ease;
+  max-height: 76vh; overflow-y: auto;
+}
+.kc-sheet.kc-up { transform: translateY(0); }
+.kc-sheet-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 8px;
+}
+.kc-sheet-title {
+  font-size: 12px; font-weight: 800; letter-spacing: 0.06em;
+  text-transform: uppercase; color: #9d8d78;
+}
+.kc-sheet-close {
+  border: 0; background: transparent; color: #c9b79f;
+  font-size: 22px; line-height: 1; cursor: pointer; padding: 0 4px;
+}
+@media (prefers-reduced-motion: reduce) { .kc-sheet { transition: none; } }
 `;
 
 function styleOnce() {
@@ -135,8 +171,49 @@ function styleOnce() {
  * Put the talk panel inside `container`. Safe to call once per page; calling
  * again with the same container does nothing.
  */
+let sheet = null, fab = null, homeSlot = null;
+
+/** A round button that opens the panel during a match. */
+function floatOnce() {
+  if (fab) return;
+  fab = document.createElement("button");
+  fab.className = "kc-fab";
+  fab.type = "button";
+  fab.setAttribute("aria-label", "Talk");
+  fab.textContent = "\uD83D\uDCAC";
+  document.body.appendChild(fab);
+
+  sheet = document.createElement("div");
+  sheet.className = "kc-sheet";
+  const head = document.createElement("div");
+  head.className = "kc-sheet-head";
+  const title = document.createElement("span");
+  title.className = "kc-sheet-title";
+  title.textContent = "Talk";
+  const close = document.createElement("button");
+  close.className = "kc-sheet-close";
+  close.type = "button";
+  close.setAttribute("aria-label", "Close");
+  close.textContent = "\u00d7";
+  head.appendChild(title); head.appendChild(close);
+  sheet.appendChild(head);
+  document.body.appendChild(sheet);
+
+  close.addEventListener("click", () => {
+    sheet.classList.remove("kc-up");
+    if (homeSlot && el.wrap) homeSlot.appendChild(el.wrap);
+  });
+  fab.addEventListener("click", () => {
+    if (!el.wrap) return;
+    sheet.appendChild(el.wrap);
+    sheet.classList.add("kc-up");
+    if (el.input) el.input.focus();
+  });
+}
+
 export function attach(container) {
   if (!container || mounted) return;
+  homeSlot = container;
   styleOnce();
   container.innerHTML = "";
 
@@ -172,7 +249,8 @@ export function attach(container) {
   wrap.appendChild(log); wrap.appendChild(row); wrap.appendChild(mic);
   container.appendChild(wrap);
 
-  el = { log, input, send, mic, dot, mtext };
+  el = { wrap, log, input, send, mic, dot, mtext };
+  floatOnce();
 
   send.addEventListener("click", () => {
     sendChat(input.value, myName);
@@ -390,6 +468,7 @@ export async function open(code, hostFlag, name) {
   isHost = !!hostFlag;
   myName = name || myName;
   chatRef = api.ref(db, `rooms/${room}/chat`);
+  if (fab) fab.classList.add("kc-on");
   watchChat();
   return room;
 }
@@ -405,6 +484,11 @@ export function close() {
     } catch (e) {}
   }
   if (el.log) el.log.innerHTML = "";
+  if (fab) fab.classList.remove("kc-on");
+  if (sheet) {
+    sheet.classList.remove("kc-up");
+    if (homeSlot && el.wrap) homeSlot.appendChild(el.wrap);
+  }
   chatRef = null;
   room = null;
 }

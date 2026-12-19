@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Battleground", "url": "https://bajrangteam.github.io/khelo/games/battle/", "description": "A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.", "genre": "Battle royale", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=40">
+  <link rel="stylesheet" href="style.css?v=41">
   <script type="importmap">
   {
     "imports": {
@@ -1386,7 +1386,16 @@
     });
 
     // a real keyboard
+    // typing in the chat box must not move the player or fire
+    function typingIn(e) {
+      const t = e.target;
+      if (!t) return false;
+      const tag = (t.tagName || "").toLowerCase();
+      return tag === "input" || tag === "textarea" || t.isContentEditable;
+    }
+
     window.addEventListener("keydown", (e) => {
+      if (typingIn(e)) return;
       if (e.repeat) return;
       const k = e.key.toLowerCase();
       if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) {
@@ -1528,7 +1537,7 @@
 
         // talking in the room - the same module chess and ludo use
         let RoomChat = null;
-        import("../../room-chat.js?v=40").then(function (M) {
+        import("../../room-chat.js?v=41").then(function (M) {
           RoomChat = M;
           M.attach(document.getElementById("rc-slot"));
         }).catch(function () {});
@@ -1693,7 +1702,7 @@
   </script>
 
   <script type="module">
-    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=40";
+    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=41";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 
