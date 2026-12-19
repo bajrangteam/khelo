@@ -414,8 +414,21 @@ async function onMic() {
     }
     return;
   }
+  if (!db || !api || !room) {
+    // the room connection is not up, so there is nowhere to exchange the
+    // handshake. Say so instead of spinning on "Connecting…"
+    setMic("failed");
+    say("bad", "Not connected to the room yet. Wait a moment and tap again.");
+    return;
+  }
   micOn = true;
-  await startVoice();
+  try {
+    await startVoice();
+  } catch (e) {
+    // nothing used to catch this, so any failure left the button spinning
+    setMic("failed");
+    say("bad", "Voice could not start: " + (e && e.message ? e.message : "unknown"));
+  }
 }
 
 async function startVoice() {
@@ -505,7 +518,18 @@ async function startVoice() {
   });
 
   setMic("waiting");
+
+  // if the handshake never completes, say so rather than waiting silently
+  if (watchdog) clearTimeout(watchdog);
+  watchdog = setTimeout(function () {
+    if (!pc || pc.connectionState === "connected") return;
+    setMic("failed");
+    say("bad", "Could not reach the other player. Both sides must tap Start " +
+               "voice, and mobile data usually needs a relay.");
+  }, 20000);
 }
+
+let watchdog = null;
 
 export function toggleMute() {
   if (!localStream) return null;
@@ -516,6 +540,7 @@ export function toggleMute() {
 }
 
 function stopVoice() {
+  if (watchdog) { clearTimeout(watchdog); watchdog = null; }
   if (localStream) {
     localStream.getTracks().forEach((t) => t.stop());
     localStream = null;

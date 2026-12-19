@@ -27,7 +27,7 @@
   <meta name="twitter:description" content="A full game of chess against the computer or a friend. Real rules, ten levels, six board designs.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"Khelo Chess","url":"https://bajrangteam.github.io/khelo/games/chess/","description":"A full game of chess against the computer or a friend, with real rules, castling, en passant and promotion.","genre":"Board game","applicationCategory":"Game","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"},"isPartOf":{"@type":"WebSite","name":"Khelo","url":"https://bajrangteam.github.io/khelo/"},"publisher":{"@type":"Organization","name":"Khelo"}}</script>
-  <link rel="stylesheet" href="style.css?v=44">
+  <link rel="stylesheet" href="style.css?v=45">
 </head>
 <body>
   <main class="stage">
@@ -107,7 +107,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=44";
+      from "../../auth.js?v=45";
 
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
@@ -120,7 +120,7 @@
     window.kheloUser = () => user();
     window.kheloUsername = () => cachedUsername();
 
-    import("../../friends.js?v=44").then((F) => {
+    import("../../friends.js?v=45").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
@@ -130,7 +130,7 @@
 
 
 
-    import("../../room-chat.js?v=44").then(function (M) {
+    import("../../room-chat.js?v=45").then(function (M) {
       RoomChat = M;
       try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
     }).catch(function () {});
@@ -202,11 +202,20 @@
     // it could not see, and the try/catch hid that.
     var RoomChat = null;
     function chatOpen(code, host, nm) {
-      import("../../room-chat.js?v=44").then(function (M) {
+      import("../../room-chat.js?v=45").then(function (M) {
         RoomChat = M;
         try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
         return M.open(code, host, nm);
-      }).catch(function () {});
+      }).catch(function (e) {
+        // no connection means no chat and no voice; do not leave the panel
+        // looking normal
+        var slot = document.getElementById("rc-slot");
+        if (slot) {
+          slot.innerHTML = '<p style="font-size:11px;font-weight:700;' +
+            'color:#ff9d99;margin:4px 0">Talk is offline: ' +
+            (e && e.message ? e.message : "could not connect") + '</p>';
+        }
+      });
     }
     window.__kheloChatOpen = chatOpen;   // so the room path can be checked
     var lastHeard = 0, guestTimer = null;
@@ -252,7 +261,7 @@
         // shadows. Python draws the overlays on top of it.
         try {
           ltext.textContent = "Setting the board…";
-          var B3 = await import("./board3d.js?v=44");
+          var B3 = await import("./board3d.js?v=45");
           var c3 = document.createElement("canvas");
           var r = canvas.getBoundingClientRect();
           await B3.init(c3, Math.round(r.width), Math.round(r.height),
@@ -269,7 +278,7 @@
         fill.style.width = "55%";
         ltext.textContent = "Reading the board…";
         // versioned, or a browser that cached yesterday's board keeps drawing it
-        var source = await (await fetch("game.py?v=44")).text();
+        var source = await (await fetch("game.py?v=45")).text();
         await pyodide.runPythonAsync(source);
         fill.style.width = "85%";
 
@@ -561,7 +570,7 @@
     async function friendsLoad() {
       if (window.kheloFriends) return window.kheloFriends;
       try {
-        window.kheloFriends = await import("../../friends.js?v=44");
+        window.kheloFriends = await import("../../friends.js?v=45");
         return window.kheloFriends;
       } catch (e) { return null; }
     }
