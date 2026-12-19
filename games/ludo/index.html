@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="The classic board game - 2, 3 or 4 players, or 2 against 2. Twelve house rules, six presets, colour-blind friendly marks and online rooms with a code.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Ludo", "url": "https://bajrangteam.github.io/khelo/games/ludo/", "description": "The classic board game - 2, 3 or 4 players, or 2 against 2. Twelve house rules, six presets, colour-blind friendly marks and online rooms with a code.", "genre": "Ludo", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=37">
+  <link rel="stylesheet" href="style.css?v=39">
   <script type="importmap">
   {
     "imports": {
@@ -88,7 +88,9 @@
             <p id="mp-roominfo" class="mp-status">Connecting…</p>
             <p class="mp-label">Rules</p>
             <div id="mp-rules" class="mp-rules"></div>
-            <div id="mp-list" class="mp-list"></div>
+            
+            <p class="mp-label">Talk</p>
+            <div id="rc-slot"></div><div id="mp-list" class="mp-list"></div>
             <p class="mp-label">Invite a friend</p>
             <div id="mp-friends" class="mp-friends"></div>
             <button id="mp-start" class="mp-btn mp-primary" type="button">Start the game</button>
@@ -458,7 +460,14 @@
       var startBtn = document.getElementById("mp-start");
       var say = function (t) { status.textContent = t || ""; };
 
-      // an invite from a friend lands here as ?room=CODE - walk straight in
+      // talking in the room - shared with the other games
+    var RoomChat = null;
+    import("../../room-chat.js?v=39").then(function (M) {
+      RoomChat = M;
+      M.attach(document.getElementById("rc-slot"));
+    }).catch(function () {});
+
+    // an invite from a friend lands here as ?room=CODE - walk straight in
       (function () {
         var want = "";
         try { want = new URLSearchParams(location.search).get("room") || ""; } catch (e) {}
@@ -611,6 +620,7 @@
           roomEl.classList.remove("is-hidden");
           mpLive = true;
           mpHost = M.hosting();
+          if (RoomChat) RoomChat.open(room, mpHost, myName || "").catch(function () {});
           paintFriends(room);
 
           M.watchPlayers(function (list) {
@@ -762,6 +772,7 @@
       });
 
       document.getElementById("mp-leave").addEventListener("click", async function () {
+        if (RoomChat) RoomChat.close();
         try { var M = await mpLoad(); await M.leave(); } catch (e) {}
         mpLive = false;
         try { localStorage.removeItem("khelo_room"); } catch (e) {}
@@ -1144,7 +1155,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=37";
+      from "../../auth.js?v=39";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 
@@ -1159,7 +1170,7 @@
 
     // friends.js keeps a heartbeat so friends can see who is around, and the
     // room they are sitting in
-    import("../../friends.js?v=37").then((F) => {
+    import("../../friends.js?v=39").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
