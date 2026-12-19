@@ -1854,7 +1854,10 @@ def draw_play():
         # in a room the useful thing to know is whether it is your move, not
         # which colour is to play
         who = "YOUR MOVE" if _my_turn() else "waiting for the other player"
-    if net_error:
+    if notice_t > 0 and notice:
+        _txt(notice, (_l + _r) / 2, text_y,
+             max(9, 12 * UI), "#ffd23f", align="center", weight="700")
+    elif net_error:
         # a move that could not be sent must never look like it was
         _txt(net_error, (_l + _r) / 2, text_y,
              max(8, 11 * UI), "#ff9d99", align="center", weight="700")
@@ -2447,6 +2450,11 @@ def tap(x, y):
 
     p = board[sq_i]
     my_turn = _my_turn()
+    if p != "." and _side(p) == turn and not my_turn:
+        # say why the tap did nothing, instead of looking broken
+        globals()["notice"] = "It is %s's move." % (
+            "White" if turn == "w" else "Black")
+        globals()["notice_t"] = 2.2
     if p != "." and _side(p) == turn and my_turn:
         if selected == sq_i:
             selected = -1
@@ -2471,6 +2479,9 @@ def _my_turn():
         return True
     return turn == player_side
 
+
+notice = ""              # a short line explaining the last tap
+notice_t = 0.0
 
 _net_on = False
 _net_host = True
@@ -2506,6 +2517,14 @@ def _play_local(frm, to, promo):
             pass
     _after_move()
     return True
+
+
+def _tick_notice(dt):
+    global notice_t, notice
+    if notice_t > 0:
+        notice_t = max(0.0, notice_t - dt)
+        if notice_t == 0:
+            notice = ""
 
 
 def _after_move():
@@ -2611,6 +2630,7 @@ def _load_stats():
 def update(dt):
     global t, ai_thinking, clock
     t += dt
+    _tick_notice(dt)
 
     if mode != "play":
         return
