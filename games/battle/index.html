@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Battleground", "url": "https://bajrangteam.github.io/khelo/games/battle/", "description": "A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.", "genre": "Battle royale", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=43">
+  <link rel="stylesheet" href="style.css?v=44">
   <script type="importmap">
   {
     "imports": {
@@ -102,15 +102,18 @@
     // function below can see it - it used to live inside one function, and the
     // room code that tried to open the chat could not reach it at all.
     let RoomChat = null;
-        // Loaded on demand, so it works no matter which function runs first.
-        function chatOpen(code, host, nm) {
-          import("../../room-chat.js?v=43").then(function (M) {
-            RoomChat = M;
-            try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
-            return M.open(code, host, nm);
-          }).catch(function () {});
-        }
-    import("../../room-chat.js?v=43").then(function (M) {
+    // Loaded on demand and declared at the top of the module, so the room code
+    // can reach it. It used to sit inside another function, where the room
+    // could not see it at all - and the try/catch hid that completely.
+    function chatOpen(code, host, nm) {
+      import("../../room-chat.js?v=44").then(function (M) {
+        RoomChat = M;
+        try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
+        return M.open(code, host, nm);
+      }).catch(function () {});
+    }
+    window.__kheloChatOpen = chatOpen;   // so the room path can be checked
+    import("../../room-chat.js?v=44").then(function (M) {
       RoomChat = M;
       try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
     }).catch(function () {});
@@ -1719,7 +1722,7 @@
   </script>
 
   <script type="module">
-    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=43";
+    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=44";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 

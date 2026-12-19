@@ -246,10 +246,15 @@ export function attach(container) {
   mtext.textContent = "Start voice";
   mic.appendChild(dot); mic.appendChild(mtext);
 
+  const note = document.createElement("div");
+  note.className = "kc-note";
+  note.style.cssText = "font-size:11px;font-weight:700;display:none;";
+
   wrap.appendChild(log); wrap.appendChild(row); wrap.appendChild(mic);
+  wrap.appendChild(note);
   container.appendChild(wrap);
 
-  el = { wrap, log, input, send, mic, dot, mtext };
+  el = { wrap, log, input, send, mic, dot, mtext, note };
   floatOnce();
 
   send.addEventListener("click", () => {
@@ -314,13 +319,58 @@ export function watchChat() {
   });
 }
 
+let pending = [];          // messages typed before the connection was up
+
+function say(state, msg) {
+  if (!el.note) return;
+  el.note.textContent = msg || "";
+  el.note.style.display = msg ? "block" : "none";
+  el.note.style.color = state === "bad" ? "#ff9d99" : "#9d8d78";
+}
+
 export function sendChat(text, name) {
-  if (!chatRef) return;
   const body = String(text || "").trim().slice(0, 240);
   if (!body) return;
-  const r = api.push(chatRef);
-  api.set(r, { n: String(name || myName || "Player").slice(0, 20),
-               t: body, at: Date.now() });
+
+  if (!chatRef) {
+    // not connected yet: hold the message and try again in a moment rather
+    // than dropping it silently
+    pending.push({ body, name });
+    if (pending.length === 1) {
+      say("ok", "Connecting…");
+      setTimeout(function () {
+        if (chatRef) flushPending();
+        else if (pending.length) say("bad", "Not connected to the room. Try again.");
+      }, 2500);
+    }
+    return;
+  }
+  flushPending();
+  pushOne(body, name);
+}
+
+function flushPending() {
+  const list = pending.splice(0, pending.length);
+  list.forEach(function (m) { pushOne(m.body, m.name); });
+  if (list.length) say("ok", "");
+}
+
+function pushOne(body, name) {
+  if (!chatRef) return;
+  try {
+    const r = api.push(chatRef);
+    Promise.resolve(api.set(r, {
+      n: String(name || myName || "Player").slice(0, 20),
+      t: body, at: Date.now(),
+    })).then(function () {
+      say("ok", "");
+    }).catch(function (e) {
+      // almost always the database rules: chat/ is not allowed
+      say("bad", "Message blocked by the database rules.");
+    });
+  } catch (e) {
+    say("bad", "Could not send the message.");
+  }
 }
 
 // ---- voice ---------------------------------------------------------------
@@ -503,6 +553,8 @@ export function close() {
     } catch (e) {}
   }
   if (el.log) el.log.innerHTML = "";
+  pending = [];
+  if (el.note) el.note.style.display = "none";
   if (fab) fab.classList.remove("kc-on");
   if (sheet) {
     sheet.classList.remove("kc-up");
