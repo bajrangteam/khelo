@@ -1193,7 +1193,21 @@ def tap(x, y):
                 return
         return
 
-    if state in ("help", "stats"):
+    if state == "help":
+        # the mode tabs come first: they sit inside the same area as Back
+        for tag, r in _help_hit:
+            if _in(r, x, y):
+                _sound("click")
+                set_help_tab(tag)
+                return
+        for tag, r in _menu_hit:
+            if _in(r, x, y):
+                _sound("click")
+                state = "mode"
+                return
+        return
+
+    if state == "stats":
         for tag, r in _menu_hit:
             if _in(r, x, y):
                 _sound("click")
@@ -2532,14 +2546,142 @@ def _draw_stats():
                                min(220.0, W * 0.6), 40)))
 
 
-HELP_ROWS = [
-    ("die6", "Roll a 6 to bring a token out"),
-    ("hit", "Land on an opponent and it goes back home"),
-    ("star", "A star square is safe - nobody can be taken there"),
-    ("again", "A 6, a capture or a home run earns another roll"),
-    ("ring", "A pulsing ring shows where a token can go"),
-    ("home", "Get every token to the centre to win"),
-]
+# ---------------------------------------------------------------------------
+# Help
+#
+# One tab per mode, because six modes with three or four differences each do
+# not fit on one screen, and the differences are the whole point.
+# ---------------------------------------------------------------------------
+HELP_TABS = ["basics", "classic", "quick", "master", "onekill", "plain", "wild"]
+HELP_TAB_LABEL = {
+    "basics": "Basics", "classic": "Classic", "quick": "Quick",
+    "master": "Master", "onekill": "One Kill", "plain": "Plain",
+    "wild": "Wild",
+}
+
+HELP_TEXT = {
+    "basics": [
+        ("Start", "Each player has tokens in their yard. Four colours take "
+                  "turns going round the ring, then up their own five-square "
+                  "home column to the centre."),
+        ("Leaving the yard", "Most modes need a 6. Quick lets any roll out."),
+        ("Capturing", "Land exactly on an opponent's token and it goes back "
+                      "to its yard - it must start again from its own start "
+                      "square. You cannot capture your own colour."),
+        ("Safe squares", "Eight squares are safe: the four coloured start "
+                         "squares and the four stars. Nobody can be captured "
+                         "on them - but only when the mode keeps shelter on. "
+                         "Plain and Wild have none, so every square can be "
+                         "hit."),
+        ("Another roll", "A 6 earns another roll. So does a capture, and so "
+                         "does getting a token home - where the mode allows."),
+        ("Three sixes", "Three 6s in a row and the turn is void: nothing "
+                        "moves and play passes on."),
+        ("The home column", "Once round the ring a token turns into its own "
+                            "coloured column. It needs the exact number to "
+                            "land on the centre. Overshooting is not allowed "
+                            "(Classic, Quick, Master, One Kill)."),
+        ("Winning", "Get every token to the centre. Quick and One Kill end "
+                    "the moment your first token arrives."),
+    ],
+    "classic": [
+        ("Tokens", "Four each."),
+        ("Leaving the yard", "Only on a 6."),
+        ("Capturing", "Land exactly on an opponent. Their token goes back to "
+                      "the start of its own yard."),
+        ("Where you cannot capture", "The eight safe squares - the four "
+                                     "coloured start squares and the four "
+                                     "stars."),
+        ("Two of a colour together", "No wall. Two of your own tokens can "
+                                     "share a square and others may land on "
+                                     "them."),
+        ("Another roll", "On a 6, on a capture, and on getting a token home."),
+        ("Home column", "Exact roll needed. Overshoot is not offered."),
+        ("Winning", "All four tokens in the centre."),
+        ("In one line", "The full game, nothing switched off."),
+    ],
+    "quick": [
+        ("Tokens", "Two each, not four - a shorter game."),
+        ("Leaving the yard", "Any roll. Even a 1 brings a token out."),
+        ("Capturing", "Same as Classic: land exactly on an opponent and it "
+                      "goes back to its yard."),
+        ("Where you cannot capture", "The eight safe squares."),
+        ("Another roll", "On a 6, on a capture, on a token reaching home."),
+        ("Home column", "Exact roll needed."),
+        ("Winning", "The FIRST token to reach the centre wins at once. You do "
+                    "not need both."),
+        ("In one line", "Two tokens, any roll opens, first one home takes it."),
+    ],
+    "master": [
+        ("Tokens", "Four each."),
+        ("Leaving the yard", "Only on a 6."),
+        ("The difference", "You must capture at least one opponent before any "
+                           "of your tokens may enter the home column. Until "
+                           "then a token that reaches the end of the ring "
+                           "simply cannot move on."),
+        ("Capturing", "Land exactly on an opponent. Safe squares still "
+                      "protect."),
+        ("Where you cannot capture", "The eight safe squares."),
+        ("Another roll", "On a 6, on a capture, on a token reaching home."),
+        ("Home column", "Exact roll, and only after your first capture."),
+        ("Winning", "All four tokens in the centre."),
+        ("In one line", "Classic, but a scalp is the price of the home "
+                        "column."),
+    ],
+    "onekill": [
+        ("Tokens", "Four each."),
+        ("Leaving the yard", "Only on a 6."),
+        ("Capturing", "Same as Classic."),
+        ("Where you cannot capture", "The eight safe squares."),
+        ("Another roll", "On a 6, on a capture, on a token reaching home."),
+        ("Home column", "Exact roll needed."),
+        ("Winning", "The FIRST token to reach the centre wins the whole game, "
+                    "even if the other three are still in the yard."),
+        ("In one line", "Classic, but one token home ends it."),
+    ],
+    "plain": [
+        ("Tokens", "Four each."),
+        ("Leaving the yard", "Only on a 6."),
+        ("No shelter", "The eight safe squares do not protect anybody here. "
+                       "Every square on the ring can be hit, including the "
+                       "coloured start squares and the stars."),
+        ("Capturing", "Land exactly on an opponent and it goes back to its "
+                      "yard - anywhere on the ring."),
+        ("No bonuses", "A capture does NOT earn another roll. Getting a token "
+                       "home does NOT earn another roll either. Only a 6 "
+                       "does."),
+        ("Home column", "Exact roll needed."),
+        ("Winning", "All four tokens in the centre."),
+        ("In one line", "No shelter, no bonuses - just the race."),
+    ],
+    "wild": [
+        ("Tokens", "Four each."),
+        ("Leaving the yard", "Only on a 6."),
+        ("No shelter", "The eight safe squares protect nobody. Every square "
+                       "can be hit."),
+        ("Capturing is compulsory", "If any of your tokens can capture, you "
+                                    "must take it. The game will not offer "
+                                    "you the other moves at all."),
+        ("Blocks", "Two of your own tokens on the same ring square form a "
+                   "wall. Nobody, including you, may land on it - they have "
+                   "to go past or stop short."),
+        ("Another roll", "On a 6, on a capture, on a token reaching home."),
+        ("Home column", "Exact roll needed."),
+        ("Winning", "All four tokens in the centre."),
+        ("In one line", "No shelter, walls of two, and every capture you can "
+                        "make you must make."),
+    ],
+}
+
+help_tab = "basics"
+_help_hit = []
+
+
+def set_help_tab(t):
+    global help_tab
+    if t in HELP_TABS:
+        help_tab = t
+
 
 
 def _help_icon(kind, cx, cy, r):
@@ -2607,32 +2749,59 @@ def _help_icon(kind, cx, cy, r):
 
 
 def _draw_help():
-    global _menu_hit
+    global _menu_hit, _help_hit
     _menu_hit = []
+    _help_hit = []
     _bg()
-    pad = 14.0
-    narrow = W < 520
-    _button(pad, pad, 96, 36, "\u2190 Back", size=13)
-    _menu_hit.append(("back", (pad, pad, 96, 36)))
-    _title("HOW TO PLAY", 76 if narrow else 72, 24 if narrow else 32)
-    _wrap("Six things, and you can play.", W / 2, 98, min(640, W - 30), 12)
+    pad = 12.0
+    narrow = W < 560
 
-    top = 122.0
-    bottom = H - 62
-    row_h = max(34.0, min(64.0, (bottom - top) / len(HELP_ROWS)))
-    for i, (kind, text) in enumerate(HELP_ROWS):
-        y = top + i * row_h
-        _panel(pad, y + 2, W - 2 * pad, row_h - 4,
-               "rgba(20, 30, 56, 0.82)", "rgba(150,180,240,0.12)", 10)
-        _help_icon(kind, pad + 30, y + row_h / 2, row_h * 0.26)
-        _wrap(text, pad + 56, y + row_h * 0.58, W - 2 * pad - 70,
-              max(10, int(min(13, row_h * 0.26))), "#dbe6fb", center=False)
+    _button(pad, pad, 88, 34, "\u2190 Back", size=12)
+    _menu_hit.append(("back", (pad, pad, 88, 34)))
+    _title("HOW TO PLAY", 60 if narrow else 56, 22 if narrow else 28)
 
-    _button(W / 2 - min(110.0, W * 0.3), H - 50, min(220.0, W * 0.6), 40,
-            "Got it", True, size=14)
-    _menu_hit.append(("back", (W / 2 - min(110.0, W * 0.3), H - 50,
-                               min(220.0, W * 0.6), 40)))
+    # ---- the tabs, one per mode -----------------------------------------
+    labels = [(t, HELP_TAB_LABEL[t]) for t in HELP_TABS]
+    gap = 6.0
+    per_row = 4 if narrow else 7
+    tw = (W - 2 * pad - gap * (per_row - 1)) / per_row
+    th = 30.0
+    for i, (key, label) in enumerate(labels):
+        row, col = divmod(i, per_row)
+        x = pad + col * (tw + gap)
+        y = 88.0 + row * (th + gap)
+        on = (key == help_tab)
+        _panel(x, y, tw, th,
+               "rgba(58, 120, 210, 0.85)" if on else "rgba(20, 30, 56, 0.85)",
+               "rgba(150, 200, 255, 0.55)" if on else "rgba(150, 180, 240, 0.18)",
+               9)
+        ctx.textAlign = "center"
+        ctx.fillStyle = "#ffffff" if on else "#c7d6f2"
+        ctx.font = "700 %dpx %s" % (max(9, min(12, tw * 0.11)), FONT)
+        ctx.fillText(label, x + tw / 2, y + th / 2 + 4)
+        _help_hit.append((key, (x, y, tw, th)))
 
+    top = 88.0 + (((len(labels) - 1) // per_row) + 1) * (th + gap) + 8.0
+    bottom = H - 10
+
+    rows = HELP_TEXT.get(help_tab, HELP_TEXT["basics"])
+    # the room each entry gets, so nine of them still fit a phone
+    avail = bottom - top
+    per = avail / max(1, len(rows))
+    lab_size = max(8.5, min(12.0, per * 0.30))
+    body_size = max(8.0, min(11.5, per * 0.26))
+
+    y = top
+    for label, body in rows:
+        _panel(pad, y, W - 2 * pad, per - 3,
+               "rgba(20, 30, 56, 0.80)", "rgba(150, 180, 240, 0.12)", 8)
+        ctx.textAlign = "left"
+        ctx.fillStyle = "#8fc4ff"
+        ctx.font = "800 %dpx %s" % (lab_size, FONT)
+        ctx.fillText(label, pad + 10, y + lab_size * 1.35)
+        _wrap(body, pad + 10, y + lab_size * 1.5 + body_size * 1.15,
+              W - 2 * pad - 20, body_size, "#dbe6fb", center=False)
+        y += per
 
 DIALS = [
     ("exit", "Bring a token out", "On a six", "Any roll"),
