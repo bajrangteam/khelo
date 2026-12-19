@@ -47,7 +47,10 @@ async function load() {
   if (db) return;
   const appMod = await import(`${SDK}/firebase-app.js`);
   const dbMod = await import(`${SDK}/firebase-database.js`);
-  const app = appMod.initializeApp(FIREBASE_CONFIG);
+  // leave() clears `db`, so a second room re-ran this and Firebase threw
+  // "app/duplicate-app" - reuse the app that is already there
+  const app = appMod.getApps().length ? appMod.getApp()
+                                     : appMod.initializeApp(FIREBASE_CONFIG);
   db = dbMod.getDatabase(app);
   api = dbMod;
   uid = randomId(6);
@@ -110,19 +113,24 @@ export function pushState(s) {
   const now = Date.now();
   if (now - lastPush < 95) return;
   lastPush = now;
-  api.update(stateRef, {
-    x: Math.round(s.x * 10) / 10,
-    z: Math.round(s.z * 10) / 10,
-    y: Math.round(s.y * 10) / 10,
-    yaw: Math.round(s.yaw * 100) / 100,
-    hp: Math.round(s.hp),
-    alive: s.alive ? 1 : 0,
-    weapon: s.weapon | 0,
-    kills: s.kills | 0,
-    fs: s.fs | 0,
-    mode: s.mode || "play",
-    t: now
-  });
+  // an unhandled rejection here silently stops everyone seeing this player
+  try {
+    Promise.resolve(api.update(stateRef, {
+      x: Math.round(s.x * 10) / 10,
+      z: Math.round(s.z * 10) / 10,
+      y: Math.round(s.y * 10) / 10,
+      yaw: Math.round(s.yaw * 100) / 100,
+      hp: Math.round(s.hp),
+      alive: s.alive ? 1 : 0,
+      weapon: s.weapon | 0,
+      kills: s.kills | 0,
+      fs: s.fs | 0,
+      mode: s.mode || "play",
+      t: now
+    })).catch((e) => console.error("khelo: position not sent", e));
+  } catch (e) {
+    console.error("khelo: position not sent", e);
+  }
 }
 
 // Everyone else in the room. Called with an array, minus ourselves.

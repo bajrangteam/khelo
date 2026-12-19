@@ -50,7 +50,10 @@ async function load() {
     throw new Error("Firebase could not be loaded. Check your internet " +
                     "connection, then try again.");
   }
-  const app = appMod.initializeApp(FIREBASE_CONFIG);
+  // leave() clears `db`, so a second room re-ran this and Firebase threw
+  // "app/duplicate-app" - reuse the app that is already there
+  const app = appMod.getApps().length ? appMod.getApp()
+                                     : appMod.initializeApp(FIREBASE_CONFIG);
   db = dbMod.getDatabase(app);
   api = dbMod;
   uid = await signIn(app) || randomId(6);
@@ -225,7 +228,21 @@ export function watchMeta(cb) {
 export function sendAction(payload) {
   if (!actionsRef) return;
   const r = api.push(actionsRef);
-  api.set(r, { payload: String(payload), from: uid, at: Date.now() });
+  // an unhandled rejection here is a move that never reached the host, with
+  // nothing on screen to say so
+  try {
+    Promise.resolve(api.set(r, {
+      payload: String(payload), from: uid, at: Date.now()
+    })).catch((e) => {
+      console.error("khelo: the move did not reach the host", e);
+      try {
+        window.dispatchEvent(new CustomEvent("khelo-move-failed",
+                                             { detail: String(e && e.message || e) }));
+      } catch (err) {}
+    });
+  } catch (e) {
+    console.error("khelo: the move did not reach the host", e);
+  }
 }
 
 // The host picks those up, applies them, and clears them away.

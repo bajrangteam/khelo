@@ -193,11 +193,17 @@ export async function touchProfile() {
   const r = profileRef();
   if (!r) return;
   try {
-    await dbMod.update(r, {
-      name: currentUser.displayName || "Player",
+    const cur = await loadProfile();
+    const patch = {
       photo: currentUser.photoURL || "",
-      at: dbMod.serverTimestamp ? Date.now() : Date.now()
-    });
+      at: Date.now()
+    };
+    // the Google display name used to overwrite the username the player had
+    // chosen, so a name picked on the profile page reverted on the next sign-in
+    if (!cur || !cur.username) {
+      patch.name = currentUser.displayName || "Player";
+    }
+    await dbMod.update(r, patch);
   } catch (e) {}
   try { await ensurePlayerId(); } catch (e) {}
   try { await syncPublic(); } catch (e) {}

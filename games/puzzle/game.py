@@ -362,15 +362,33 @@ _stash = None             # the board as it was when the solution was shown
 
 
 def _lights_solve(g0, n):
-    """Brute-force the set of tiles that clears a 3x3 Lights Out board."""
-    for mask in range(1 << (n * n)):
+    """The shortest set of tiles that clears a Lights Out board.
+
+    Brute force over all 2**(n*n) press sets took over a second on the 4x4
+    board and froze the page while level 12 opened. This is the standard
+    "light chasing" search instead: try every combination of presses on the
+    top row, then work down, pressing below whatever is still lit. Every
+    solvable board turns up in one of those 2**n runs, and the whole thing is
+    a few hundred operations.
+    """
+    best = None
+    for top in range(1 << n):
         g = [row[:] for row in g0]
-        for i in range(n * n):
-            if mask >> i & 1:
-                _press_lights(g, i % n, i // n, n)
-        if not any(any(row) for row in g):
-            return [i for i in range(n * n) if mask >> i & 1]
-    return []
+        presses = []
+        for x in range(n):
+            if top >> x & 1:
+                _press_lights(g, x, 0, n)
+                presses.append(x)
+        for y in range(1, n):
+            for x in range(n):
+                if g[y - 1][x]:
+                    _press_lights(g, x, y, n)
+                    presses.append(y * n + x)
+        if any(any(row) for row in g):
+            continue
+        if best is None or len(presses) < len(best):
+            best = presses
+    return sorted(best) if best is not None else []
 
 
 def _queens_solve(n):
@@ -684,12 +702,26 @@ def _press_lights(g, x, y, n):
 
 
 def _setup_lights(n, presses):
+    # a board that needs only one or two presses is not a puzzle, so keep
+    # dealing until the answer takes at least three presses (four on the 4x4)
+    want = 4 if n >= 4 else 3
+    best = None
+    for _attempt in range(24):
+        g = [[False] * n for _ in range(n)]
+        for _ in range(presses):
+            _press_lights(g, _rng.randrange(n), _rng.randrange(n), n)
+        if not any(any(row) for row in g):      # never hand out a solved board
+            _press_lights(g, 0, 0, n)
+        # remember one press-set that clears THIS board, for the solution screen
+        sol = _lights_solve(g, n)
+        if len(sol) >= want:
+            return {"n": n, "g": g, "moves": 0, "sol": sol}
+        if best is None or len(sol) > len(best[1]):
+            best = (g, sol)
+    if best is not None:
+        return {"n": n, "g": best[0], "moves": 0, "sol": best[1]}
     g = [[False] * n for _ in range(n)]
-    for _ in range(presses):
-        _press_lights(g, _rng.randrange(n), _rng.randrange(n), n)
-    if not any(any(row) for row in g):          # never hand out a solved board
-        _press_lights(g, 0, 0, n)
-    # remember one press-set that clears THIS board, for the solution screen
+    _press_lights(g, 0, 0, n)
     return {"n": n, "g": g, "moves": 0, "sol": _lights_solve(g, n)}
 
 

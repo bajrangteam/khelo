@@ -541,8 +541,21 @@ tap_tag("n:2")
 tap_tag("custom")
 check("Custom rules opens the dials", game.state == "rules")
 game.draw()
-check("every dial is on the screen",
-      all(("r:" + k) in [t for t, _ in game._menu_hit] for k, _l, _a, _b in game.DIALS))
+# 18 dials do not fit one phone screen any more, so they are paged: every dial
+# must be reachable, and every page must keep its controls on the screen
+seen_dials = set()
+for _page in range(4):
+    tags = [t for t, _ in game._menu_hit]
+    seen_dials |= {t[2:] for t in tags if t.startswith("r:")}
+    for tag, (x, y, w, h) in game._menu_hit:
+        check("dial page control '%s' fits the screen" % tag,
+              x >= 0 and y >= 0 and x + w <= game.W + 0.5 and y + h <= game.H + 0.5)
+    if "rp:next" not in tags:
+        break
+    tap_tag("rp:next")
+    game.draw()
+check("every dial is reachable",
+      {k for k, _l, _a, _b in game.DIALS} <= seen_dials)
 
 tap_tag("r:exit")
 check("a dial flips when tapped", game.RULES["exit"] == "any")
@@ -1032,6 +1045,65 @@ game.apply_mode("classic")
 
 # --- teaching a first timer, and the extra channels ----------------------
 print()
+# --- a bounce must never hang the turn --------------------------------------
+print()
+print("--- bouncing off the centre ---")
+game.apply_mode("plain")            # one of the two modes that may overshoot
+game.state = "mode"
+game.start_game("single", 2)
+game.anims[:] = []
+red = game.my_tokens(game.RED)[0]
+red["pos"] = game.HOME_POS - 1      # one short of home: a 2 overshoots by one
+game.dice = 2
+game.rolling = 0.0
+game.can_roll = False
+game._after_roll()
+check("an overshoot is offered", any(q == game.HOME_POS - 1 for _t, q in game.moves))
+before_turn = game.turn
+game._choose(red, game.HOME_POS - 1)          # lands back where it stood
+settle()
+check("the token stays where it was", red["pos"] == game.HOME_POS - 1)
+check("and the turn moves on", game.can_roll or game.turn != before_turn)
+
+red["pos"] = game.HOME_POS - 2      # a 6 now overshoots by four
+game.turn = game.players.index(game.RED)   # it is Red's turn again
+game.anims[:] = []
+game.dice = 6
+game.rolling = 0.0
+game.can_roll = False
+game._after_roll()
+bounce = [q for _t, q in game.moves if q < game.HOME_POS - 2]
+check("an overshoot of six offers a square behind", bool(bounce))
+if bounce:
+    game._choose(red, bounce[0])
+    settle()
+    check("the bounce moved the token", red["pos"] == bounce[0])
+
+# --- every mode plays a match to the end ------------------------------------
+print()
+print("--- every mode finishes ---")
+import random as _random
+_rng = _random.Random(4)
+for _mode in ("classic", "quick", "master", "onekill", "plain", "wild"):
+    game.apply_mode(_mode)
+    game.state = "mode"
+    game.start_game("single", 2)
+    _turns = 0
+    while game.state != "over" and _turns < 3000:
+        _turns += 1
+        if game.can_roll:
+            game.dice = _rng.choice([1, 2, 3, 4, 5, 6])
+            game.rolling = 0.0
+            game.can_roll = False
+            game._after_roll()
+        if game.moves:
+            _t, _q = game.moves[_rng.randrange(len(game.moves))]
+            game._choose(_t, _q)
+        settle()
+    check("%s plays to a finish" % _mode, game.state == "over")
+    check("%s decides both places" % _mode, len(game.finishers) == 2)
+game.apply_mode("classic")
+
 print("--- first time and feedback ---")
 game.apply_mode("classic")
 game.state = "mode"
@@ -1041,8 +1113,9 @@ check("the mode screen offers a how-to-play",
 tap_tag("help")
 check("it opens the guide", game.state == "help")
 CALLS.clear(); game.draw()
-check("the guide draws an icon for every line",
-      len(CALLS) > 60 and len(game.HELP_ROWS) == 6)
+check("the guide draws a tab for every mode",
+      len(CALLS) > 60 and len(game.HELP_TABS) == 7 and
+      set(game.HELP_TABS) == {"basics"} | set(game.MODES))
 tap_tag("back")
 check("Got it returns to the mode screen", game.state == "mode")
 

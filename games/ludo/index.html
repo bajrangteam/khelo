@@ -227,6 +227,13 @@
             noise(0.05, 0.06, 900, 3, t + 1.52);
             noise(0.04, 0.045, 1000, 3, t + 1.78);
             break;
+          case "dice_quick":
+            /* the die lands almost at once when reduced motion is on, so the
+               clack comes at once too and the rattle is left out */
+            noise(0.10, 0.12, 620, 2.5, t);
+            tone(250, 90, 0.15, "sine", 0.10, t);
+            noise(0.05, 0.05, 2400, 5, t + 0.07);
+            break;
           case "hop":
             // a wooden tock, like a counter tapped on a board
             tone(360, 200, 0.085, "triangle", 0.11);
@@ -418,7 +425,7 @@
     async function mpLoad() {
       if (!MP) {
         try {
-          MP = await import("./mp.js");
+          MP = await import("./mp.js?v=60");
         } catch (e) {
           throw new Error("Could not load multiplayer. Check your internet " +
                           "connection and try again.");
@@ -954,12 +961,23 @@
       }
     });
 
-    document.getElementById("mute").addEventListener("click", function (e) {
-      muted = !muted;
-      document.getElementById("mute-icon").innerHTML = muted ? "&#128263;" : "&#128266;";
-      e.currentTarget.setAttribute("aria-pressed", String(muted));
-      e.currentTarget.blur();
-    });
+    /* the sound switch remembers itself: it used to come back on with every
+       reload, which is exactly the sort of thing a player turns off once */
+    (function () {
+      var btn = document.getElementById("mute");
+      function paint() {
+        document.getElementById("mute-icon").innerHTML = muted ? "&#128263;" : "&#128266;";
+        btn.setAttribute("aria-pressed", String(muted));
+      }
+      try { muted = localStorage.getItem("khelo_ludo_muted") === "1"; } catch (e) {}
+      paint();
+      btn.addEventListener("click", function (e) {
+        muted = !muted;
+        try { localStorage.setItem("khelo_ludo_muted", muted ? "1" : "0"); } catch (err) {}
+        paint();
+        e.currentTarget.blur();
+      });
+    })();
 
     /* ---- full screen ---- */
     (function () {
@@ -1167,6 +1185,11 @@
       const Q_SPIN_END = new THREE.Quaternion().setFromEuler(
         new THREE.Euler(Math.PI * 6, Math.PI * 4.6, Math.PI * 3.2));
       const _q = new THREE.Quaternion();
+      const _q2 = new THREE.Quaternion();
+      const _over = new THREE.Quaternion();
+      // about five degrees of overshoot, different on every roll
+      const _rock = new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(0.09, 0.06, 0.04));
       const _target = new THREE.Quaternion();
 
       function faceQuat(v) {
@@ -1209,10 +1232,23 @@
             const t = p / 0.60;
             die.rotation.set(t * Math.PI * 6, t * Math.PI * 4.6, t * Math.PI * 3.2);
           } else {
+            // two stages, like a real die coming to rest: it turns just past
+            // the face it will show, then rocks back onto it. A single eased
+            // slerp reads as a slide; the overshoot reads as weight.
             const t = (p - 0.60) / 0.40;
-            const e = 1 - Math.pow(1 - t, 3);       // ease out
-            _q.slerpQuaternions(Q_SPIN_END, faceQuat(face), e);
-            die.quaternion.copy(_q);
+            if (t < 0.82) {
+              const e = 1 - Math.pow(1 - t / 0.82, 3);
+              _q.slerpQuaternions(Q_SPIN_END, faceQuat(face), 1.0);
+              _over.copy(_q).multiply(_rock);        // a few degrees past it
+              _q2.slerpQuaternions(Q_SPIN_END, _over, e);
+              die.quaternion.copy(_q2);
+            } else {
+              const e = 1 - Math.pow(1 - (t - 0.82) / 0.18, 2);
+              _q.slerpQuaternions(Q_SPIN_END, faceQuat(face), 1.0);
+              _over.copy(_q).multiply(_rock);
+              _q2.slerpQuaternions(_over, _q, e);    // and rock back
+              die.quaternion.copy(_q2);
+            }
           }
 
           // the shadow tightens and darkens as the die comes down

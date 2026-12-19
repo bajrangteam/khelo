@@ -344,9 +344,12 @@ MODES = {
     "quick": {"tokens": 2, "exit": "any", "first_home_wins": True},
     "master": {"kill_to_enter": True},
     "onekill": {"first_home_wins": True},
+    # Plain and Wild are the two modes the help says may overshoot the centre:
+    # the token bounces back instead of needing the exact number
     "plain": {"safe_squares": False, "capture_bonus": False,
-              "home_bonus": False},
-    "wild": {"safe_squares": False, "capture_forced": True, "blocks": True},
+              "home_bonus": False, "exact_home": False},
+    "wild": {"safe_squares": False, "capture_forced": True, "blocks": True,
+             "exact_home": False},
 }
 MODE_LABEL = {
     "classic": "Classic", "quick": "Quick", "master": "Master",
@@ -406,6 +409,16 @@ net_present = []        # seat indices that still have somebody behind them
 net_seats = {}
 
 ROLL_DUR = 2.0          # the die takes its time
+
+
+def _roll_dur():
+    """How long a roll should take here.
+
+    A two second tumble is the point of the animation, and it is also exactly
+    the motion somebody who turned on "reduced motion" asked not to see, so
+    that setting lands the die almost at once.
+    """
+    return ROLL_DUR * (0.35 if RULES.get("reduced_motion") else 1.0)
 # -1 means nothing pending; 0 means "play it on the next frame"
 auto_move_t = -1.0
 
@@ -643,6 +656,13 @@ def apply_mode(m):
     global RULES
     if m not in MODES:
         return
+    # the play dials go back to their defaults; the accessibility dials are the
+    # player's own and must survive picking a different mode
+    keep = {}
+    for k in ("marks", "reduced_motion", "high_contrast", "theme",
+              "turn_timer", "haptics"):
+        if k in RULES:
+            keep[k] = RULES[k]
     RULES = {
         "exit": "six", "six_bonus": True, "six_limit": 3,
         "capture_bonus": True, "home_bonus": True, "exact_home": True,
@@ -651,6 +671,7 @@ def apply_mode(m):
         "marks": True, "reduced_motion": False, "high_contrast": False,
         "theme": "classic", "turn_timer": 0, "haptics": True,
     }
+    RULES.update(keep)
     RULES.update(MODES[m])
 
 
@@ -668,7 +689,9 @@ def set_name(c, text):
     global names
     c = int(c)
     if c in NAME:
-        text = (text or "").strip()[:14]   # room names run to 20; 14 fits the seat
+        # 12, not 14: the online room already cuts a name to 12 (mp.js), so a
+        # longer local name showed one thing here and another on the other phone
+        text = (text or "").strip()[:12]
         names[c] = text if text else NAME[c]
 
 
@@ -725,7 +748,7 @@ def apply_net(js):
     was_dice = dice
     dice = int(d.get("dice", dice))
     if dice != was_dice and rolling <= 0 and state == "play":
-        rolling = ROLL_DUR          # a roll from the host tumbles here too
+        rolling = _roll_dur()       # a roll from the host tumbles here too
         roll_t = 0.0
         dice_show = dice
     dice_show = int(d.get("dice_show", dice_show))
@@ -948,10 +971,12 @@ def roll():
     if dice == 6:
         STATS["sixes"] += 1
     sixes_in_a_row = sixes_in_a_row + 1 if dice == 6 else 0
-    rolling = ROLL_DUR
+    rolling = _roll_dur()
     roll_t = 0.0
     can_roll = False
-    _sound("dice")
+    # the long rattle is timed to the two second fall; the short roll needs a
+    # short sound or the clack arrives after the die has already stopped
+    _sound("dice_quick" if RULES.get("reduced_motion") else "dice")
 
 
 def _void_turn():
@@ -1064,7 +1089,22 @@ def _choose(t, target):
     if not any(m[0] is t and m[1] == target for m in moves):
         return
     moves = []
-    _anim_to(t, list(range(t["pos"] + 1, target + 1)), "move", dice=dice)
+    # a bounce off the centre walks BACKWARDS. The old list was
+    # range(pos+1, target+1), which is empty when target < pos, so _anim_to
+    # drew nothing, _finish_move never ran and the turn hung for ever - which
+    # is exactly what happened in Plain and Wild, the two modes that bounce.
+    if target < t["pos"]:
+        walk = list(range(t["pos"] - 1, target - 1, -1))
+    else:
+        walk = list(range(t["pos"] + 1, target + 1))
+    if not walk:
+        # a bounce can land a token back on the square it started from (a 2 on
+        # the last square, say). There is nothing to animate, and an empty walk
+        # used to leave the turn hanging for ever, so settle it here.
+        _finish_move({"t": t, "cells": [], "i": 0, "p": 0.0, "kind": "move",
+                      "dice": dice, "speed": 8.5})
+        return
+    _anim_to(t, walk, "move", dice=dice)
     _sound("hop")
 
 
@@ -1343,7 +1383,7 @@ def tap(x, y):
         if _in(ROLL_RECT, x, y) or _in(DIE_RECT, x, y):
             if can_roll and rolling <= 0:
                 # spin it now: the answer comes back from the host in a moment
-                globals()["rolling"] = ROLL_DUR
+                globals()["rolling"] = _roll_dur()
                 globals()["roll_t"] = 0.0
                 globals()["can_roll"] = False
                 _sound("dice")
@@ -1455,7 +1495,7 @@ def update(dt):
 
     if rolling > 0:
         rolling -= dt
-        roll_t = min(1.0, roll_t + dt / ROLL_DUR)
+        roll_t = min(1.0, roll_t + dt / max(0.05, _roll_dur()))
         if roll_t < 0.78:
             dice_show = _rng.randint(1, 6)
         else:
@@ -2489,7 +2529,8 @@ def _draw_mode():
 
     names_ = ["classic", "quick", "master", "onekill", "plain", "wild"]
     tint = {"classic": "#4aa8ff", "quick": "#22c55e", "master": "#fbbf24",
-            "onekill": "#ff3b5c", "plain": "#9fb3d9", "wild": "#a855f7"}
+            "onekill": "#ff3b5c", "plain": "#9fb3d9", "wild": "#a855f7",
+            "custom": "#ff9f45"}
     gap = max(10.0, W * 0.022)
     cols = 2 if narrow else 3
     cw = (W - 2 * pad - (cols - 1) * gap) / cols
@@ -2568,7 +2609,11 @@ def _draw_mode():
 
     py = by + 72
     pw = min(260.0, W * 0.66)
-    _button(W / 2 - pw / 2, py, pw, 50, "Play", True, tint[rule_mode], size=18)
+    # a hand-tuned rule set has no card of its own, so the tint lookup used to
+    # raise KeyError and the whole menu stopped drawing
+    _button(W / 2 - pw / 2, py, pw, 50,
+            "Play (custom)" if rule_mode == "custom" else "Play", True,
+            tint.get(rule_mode, "#4aa8ff"), size=18)
     _menu_hit.append(("play", (W / 2 - pw / 2, py, pw, 50)))
 
     dw = min(170.0, (W - 3 * pad) / 2.0)

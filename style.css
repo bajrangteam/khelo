@@ -78,6 +78,10 @@ body {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.03em;
+  /* a squeezed pill used to wrap "All games" onto two lines and turn into a
+     circle on a phone - the label never breaks now */
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 /* ---------------- hero ---------------- */
@@ -373,6 +377,10 @@ body {
 }
 
 @media (max-width: 560px) {
+  /* on a phone the brand, the two links and the sign-in chip do not fit one
+     row, so the bar wraps instead of crushing each pill into a circle */
+  .top { flex-wrap: wrap; row-gap: 8px; }
+  .top-right { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
   /* the chips scroll on a small screen - fade the edge so it is obvious */
   .filters {
     mask-image: linear-gradient(90deg, #000 82%, transparent 100%);

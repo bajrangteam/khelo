@@ -31,6 +31,25 @@ let db = null, api = null, uid = null, idToken = "";
 let room = null, isHost = false, myName = "Player";
 let chatRef = null, unsubChat = null;
 let pc = null, localStream = null;
+let iceQueue = [];        // candidates that arrived before the description
+let rtcUnsubs = [];       // listeners to take back off when the call ends
+
+/** Hand over any candidate that was waiting for the other side's description. */
+function flushIce() {
+  if (!pc || !pc.currentRemoteDescription || !iceQueue.length) return;
+  const list = iceQueue.splice(0, iceQueue.length);
+  list.forEach((c) => { try { pc.addIceCandidate(c); } catch (e) {} });
+}
+
+/** Tear a half-built call down without touching the button's label. */
+function resetVoice() {
+  if (localStream) {
+    localStream.getTracks().forEach((t) => t.stop());
+    localStream = null;
+  }
+  if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+  micOn = false;
+}
 let iceServers = STUN_ONLY;
 let el = {};                  // the bits of the panel we own
 let micOn = false, mounted = false;
@@ -316,8 +335,11 @@ export function watchChat() {
     const out = [];
     snap.forEach((child) => {
       const v = child.val() || {};
+      // a push key never starts with the uid, so every message looked like
+      // somebody else's; the sender is stored in the message now
+      const mine = v.u ? v.u === uid : String(child.key).indexOf(uid) === 0;
       out.push({ id: child.key, name: v.n || "Player", text: v.t || "",
-                 at: +v.at || 0, mine: String(child.key).indexOf(uid) === 0 });
+                 at: +v.at || 0, mine: mine });
     });
     const atBottom = el.log.scrollHeight - el.log.scrollTop -
                      el.log.clientHeight < 40;
@@ -370,6 +392,7 @@ function pushOne(body, name) {
     Promise.resolve(api.set(r, {
       n: String(name || myName || "Player").slice(0, 20),
       t: body, at: Date.now(),
+      u: uid || "",          // who wrote it; a push key is random
     })).then(function () {
       say("ok", "");
     }).catch(function (e) {
@@ -414,7 +437,7 @@ export function voiceSupported() {
 
 async function onMic() {
   if (!voiceSupported()) { setMic("unsupported"); return; }
-  if (pc) {
+  if (pc && localStream) {
     // Always toggle. This used to be wrapped in `if (micOn)`, so the first tap
     // set micOn to false and every tap after that did nothing at all - the
     // microphone could be muted but never brought back.
@@ -435,7 +458,9 @@ async function onMic() {
   try {
     await startVoice();
   } catch (e) {
-    // nothing used to catch this, so any failure left the button spinning
+    // nothing used to catch this, so any failure left the button spinning -
+    // and a half-built pc meant every later tap did nothing at all
+    resetVoice();
     setMic("failed");
     say("bad", "Voice could not start: " + (e && e.message ? e.message : "unknown"));
   }
@@ -541,13 +566,14 @@ async function startVoice() {
                  "). Check the Firebase rules.");
       return;
     }
-    api.onValue(api.ref(db, `rooms/${room}/rtc/guest/answer`), async (snap) => {
+    rtcUnsubs.push(api.onValue(api.ref(db, `rooms/${room}/rtc/guest/answer`), async (snap) => {
       const v = snap.val();
       if (!v || !pc || pc.currentRemoteDescription) return;
       try { await pc.setRemoteDescription(new RTCSessionDescription(v)); } catch (e) {}
-    });
+      flushIce();
+    }));
   } else {
-    api.onValue(api.ref(db, `rooms/${room}/rtc/host/offer`), async (snap) => {
+    rtcUnsubs.push(api.onValue(api.ref(db, `rooms/${room}/rtc/host/offer`), async (snap) => {
       const v = snap.val();
       if (!v || !pc || pc.currentRemoteDescription) return;
       try {
@@ -564,14 +590,21 @@ async function startVoice() {
                      (e && e.message ? e.message : "no answer") + ").");
         }
       } catch (e) {}
-    });
+      flushIce();
+    }));
   }
-  api.onValue(api.ref(db, `rooms/${room}/rtc/${their}/ice`), (snap) => {
+  // Candidates can arrive before the other side's description is in place.
+  // addIceCandidate throws then, and the candidate was lost for good - one of
+  // the ways the call sat on "Connecting" until the watchdog fired.
+  rtcUnsubs.push(api.onValue(api.ref(db, `rooms/${room}/rtc/${their}/ice`), (snap) => {
     snap.forEach((child) => {
       const c = child.val();
-      if (c && pc) { try { pc.addIceCandidate(c); } catch (e) {} }
+      if (!c || !pc) return;
+      if (!pc.currentRemoteDescription) { iceQueue.push(c); return; }
+      try { pc.addIceCandidate(c); } catch (e) {}
     });
-  });
+  }));
+  flushIce();
 
   setMic("waiting");
 
@@ -597,12 +630,12 @@ export function toggleMute() {
 
 function stopVoice() {
   if (watchdog) { clearTimeout(watchdog); watchdog = null; }
-  if (localStream) {
-    localStream.getTracks().forEach((t) => t.stop());
-    localStream = null;
-  }
-  if (pc) { try { pc.close(); } catch (e) {} pc = null; }
-  micOn = false;
+  // every listener this call added has to come back off, or a later room's
+  // handshake is written into a pc that belongs to the previous one
+  rtcUnsubs.forEach((un) => { try { un(); } catch (e) {} });
+  rtcUnsubs = [];
+  iceQueue = [];
+  resetVoice();
   setMic("off");
 }
 

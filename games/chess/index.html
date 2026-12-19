@@ -222,7 +222,7 @@
     var lastPush = 0, lastSnap = "", roundStarted = false;
 
     function mpLoad() {
-      if (!mpModule) mpModule = import("./mp.js");
+      if (!mpModule) mpModule = import("./mp.js?v=60");
       return mpModule;
     }
 
@@ -247,10 +247,18 @@
       }
     }
 
-    window.addEventListener("resize", function () {
+    function refit() {
       fit();
       if (ready) draw();
+    }
+    window.addEventListener("resize", refit);
+    // every other game in the arcade listens for these two as well: turning a
+    // phone, or going full screen, changes the size without a plain resize on
+    // iOS, and the board kept its old size until something else moved it
+    window.addEventListener("orientationchange", function () {
+      setTimeout(refit, 120);
     });
+    document.addEventListener("fullscreenchange", refit);
 
     // ---- boot ------------------------------------------------------------
     async function boot() {
