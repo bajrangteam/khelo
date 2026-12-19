@@ -477,7 +477,7 @@ def start_game(m=None, count=None):
     can_roll = True
     winner = None
     finishers = []
-    message = "Tap the dice to roll."
+    message = "%s to roll." % names[cur()]
     state = "play"
     _sound("start")
 
@@ -2417,7 +2417,8 @@ def _draw_hud():
                          "rgba(10,16,30,0.85)")
         ctx.textAlign = "left"
         ctx.fillStyle = "#eaf2ff"
-        ctx.font = "700 %dpx %s" % (max(9, int(12 * k)), FONT)
+        # Ludo King's own design brief: big enough for a 60-year-old to read
+        ctx.font = "700 %dpx %s" % (max(11, int(14 * k)), FONT)
         label = names[col]
         if mode == "team" and teams:
             label += "  (A)" if teams.get(col, 0) == 0 else "  (B)"
@@ -2426,7 +2427,7 @@ def _draw_hud():
         out = sum(1 for t in my_tokens(col) if 0 <= t["pos"] < HOME_POS)
         ctx.textAlign = "right"
         ctx.fillStyle = "#9fb3d9"
-        ctx.font = "700 %dpx %s" % (max(8, int(11 * k)), FONT)
+        ctx.font = "700 %dpx %s" % (max(10, int(12.5 * k)), FONT)
         # once the places are being decided, say which place this player took
         tail = "%d home \u00b7 %d out" % (home, out)
         if col in finishers:
@@ -2442,7 +2443,7 @@ def _draw_hud():
         ctx.textAlign = "center"
         ctx.fillStyle = "rgba(255, 210, 63, %.2f)" % (0.65 + gl * 0.35)
         ctx.font = "800 %dpx %s" % (max(10, int(12 * k)), FONT)
-        ctx.fillText("tap to roll \u2193", mid, ROLL_RECT[1] - 10 * k)
+        pass   # the button already says ROLL; this hint was a third duplicate
 
     # a way out of a round, drawn where it cannot cover the board
     bx, by_, bw_, bh_ = BACK_RECT
@@ -2980,7 +2981,7 @@ def _draw_rules():
 
     top = 118.0
     bottom = H - 62
-    row_h = max(30.0, min(52.0, (bottom - top) / max(1, len(chunk))))
+    row_h = max(34.0, min(76.0, (bottom - top) / max(1, len(chunk))))
     for i, (key, label, a_, b_) in enumerate(chunk):
         y = top + i * row_h
         hit = (pad, y + 2, W - 2 * pad, row_h - 4)
