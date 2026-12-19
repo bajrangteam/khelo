@@ -20,6 +20,15 @@ let boardGroup = null, piecesGroup = null;
 let envMap = null;
 let matLight = null, matDark = null, matFrame = null;
 let surfaceMesh = null;
+let flipped = false;              // true when Black is at the bottom
+let lastW = 0, lastH = 0, lastDpr = 1;
+
+export function setFlipped(on) {
+  flipped = !!on;
+  lastKey = "";                  // the old picture is the other way round
+  if (renderer && lastW) resize(lastW, lastH, lastDpr);
+}
+
 let look = { light: 0xebecd0, dark: 0x2f332e, frame: 0x4a3524,
              mat: "wood", pieces: 0 };
 let lastKey = "", lastCanvas = null;
@@ -693,6 +702,7 @@ export async function init(canvas, cssW, cssH, dpr) {
 export function resize(cssW, cssH, dpr) {
   if (!renderer) return;
   W = cssW; H = cssH; DPR = Math.min(2, dpr || 1);
+  lastW = cssW; lastH = cssH; lastDpr = DPR;
   renderer.setPixelRatio(DPR);
   renderer.setSize(W, H, false);
   camera.aspect = W / H;
@@ -713,7 +723,10 @@ export function resize(cssW, cssH, dpr) {
   const dV = (wantH / 2) / Math.tan(fov / 2);
   const dH = (wantW / 2) / (Math.tan(fov / 2) * camera.aspect);
   const dist = Math.max(dV, dH) * margin;
-  camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
+  // `flipped` puts Black at the bottom, so the guest sees their own pieces
+  // nearest them, exactly like the host does with White.
+  const zSide = flipped ? -1 : 1;
+  camera.position.set(0, Math.sin(elev) * dist, zSide * Math.cos(elev) * dist);
   camera.lookAt(0, 0, 0.15);
   camera.updateProjectionMatrix();
 }

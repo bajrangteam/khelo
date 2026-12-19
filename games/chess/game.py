@@ -944,8 +944,26 @@ def _hex(c):
         return 0xebecd0
 
 
+def _apply_flip():
+    """
+    Whose pieces are at the bottom.
+
+    White sits at the bottom unless you are playing Black in a room - then the
+    board turns round so your own pieces are nearest you, which is how a board
+    is meant to look from your side of the table.
+    """
+    b3 = _b3()
+    if b3 is None:
+        return
+    try:
+        b3.setFlipped(bool(_net_on and _net_side == "b"))
+    except Exception:
+        pass
+
+
 def _apply_look():
     """Tell the 3D board which colours and which piece set to use."""
+    _apply_flip()
     b3 = _b3()
     if b3 is None:
         return
@@ -2821,6 +2839,7 @@ def start_online(side):
     player_side = side if side in ("w", "b") else "w"
     reset(side=player_side, lvl=level, vs="online")
     set_net(True, player_side == "w", player_side)
+    _apply_flip()          # Black at the bottom, for the player who has Black
     mode = "play"
     clock_on = False
 
