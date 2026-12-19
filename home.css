@@ -1,0 +1,416 @@
+/* ---------------------------------------------------------------------------
+   Khelo front page
+   Only index.html loads this file. The shared look (top bar, chips, footer,
+   the colour tokens) still comes from style.css, so friends.html and
+   profile.html are untouched by anything here.
+   --------------------------------------------------------------------------- */
+
+.wrap { max-width: 1180px; }
+
+/* ---------------- hero ---------------- */
+.hero {
+  padding: clamp(18px, 5vw, 54px) 0 clamp(18px, 3vw, 30px);
+  max-width: 720px;
+}
+
+.hero .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(20, 30, 56, 0.55);
+  color: #a8c4ff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;        /* it wrapped to two lines on a 360px phone */
+}
+
+.hero .eyebrow i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.16);
+}
+
+.hero h1 {
+  margin: 0 0 14px;
+  font-size: clamp(38px, 9.5vw, 68px);
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  font-weight: 900;
+}
+
+.hero h1 em {
+  font-style: normal;
+  background: linear-gradient(96deg, #7fe3ff 0%, #8b7bff 52%, #ff8fd0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hero .lede {
+  margin: 0 0 22px;
+  max-width: 54ch;
+  color: var(--muted);
+  font-size: clamp(15px, 3.6vw, 17px);
+}
+
+.hero .lede b { color: var(--ink); font-weight: 700; }
+
+.cta-row { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;                 /* a thumb-sized target, not a link */
+  padding: 0 20px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(20, 30, 56, 0.7);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.btn:hover { transform: translateY(-1px); background: rgba(30, 44, 80, 0.9); }
+
+.btn-primary {
+  border-color: transparent;
+  background: linear-gradient(120deg, #7fe3ff, #4aa8ff 55%, #8b7bff);
+  color: #05122a;
+  box-shadow: 0 10px 26px rgba(74, 168, 255, 0.28);
+}
+
+.btn-primary:hover { background: linear-gradient(120deg, #9bebff, #63b7ff 55%, #a394ff); }
+
+.btn:focus-visible { outline: 3px solid #7fe3ff; outline-offset: 3px; }
+
+/* ---------------- the one game we are pushing today ---------------- */
+.spot {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  margin: 0 0 clamp(22px, 4vw, 34px);
+  border-radius: 22px;
+  border: 1px solid rgba(255, 183, 3, 0.35);
+  background:
+    radial-gradient(680px 260px at 8% -30%, rgba(255, 183, 3, 0.22), transparent 70%),
+    linear-gradient(160deg, rgba(28, 22, 46, 0.95), rgba(12, 18, 38, 0.95));
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.spot:hover { transform: translateY(-2px); border-color: rgba(255, 183, 3, 0.6); }
+.spot:focus-visible { outline: 3px solid #ffb703; outline-offset: 3px; }
+
+.spot-in {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  padding: 18px;
+  align-items: center;
+}
+
+.spot-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 6.4;     /* a phone should reach the games in one swipe */
+  border-radius: 16px;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.12), transparent 62%),
+    linear-gradient(150deg, #3a1d5e, #1b2f6d);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.spot-art svg { width: clamp(74px, 18vw, 118px); height: auto; }
+
+.spot-body h2 {
+  margin: 8px 0 8px;
+  font-size: clamp(24px, 6vw, 34px);
+  letter-spacing: -0.02em;
+}
+
+.spot-body p {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 14.5px;
+  max-width: 46ch;
+}
+
+.spot-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 12px;
+  background: #ffb703;
+  color: #20160a;
+  font-weight: 900;
+  font-size: 14px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 183, 3, 0.16);
+  border: 1px solid rgba(255, 183, 3, 0.5);
+  color: #ffd166;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* ---------------- the shelf ---------------- */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 10px 0;
+  background: linear-gradient(#070b18 72%, rgba(7, 11, 24, 0.86));
+  backdrop-filter: blur(10px);
+}
+
+.bar h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #a8c4ff;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-left: auto;
+  padding-bottom: 2px;
+}
+
+.filters::-webkit-scrollbar { display: none; }
+
+.chip {
+  flex: 0 0 auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(16, 24, 46, 0.8);
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.chip:hover { color: var(--ink); border-color: rgba(140, 190, 255, 0.45); }
+
+.chip.is-on {
+  background: rgba(127, 227, 255, 0.16);
+  border-color: rgba(127, 227, 255, 0.6);
+  color: #d6f4ff;
+}
+
+.chip:focus-visible { outline: 3px solid #7fe3ff; outline-offset: 2px; }
+
+/* a grid, not a list: here the picture is how you choose a game */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 clamp(26px, 5vw, 44px);
+}
+
+.gcard {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: inherit;
+  text-decoration: none;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.gcard:hover,
+.gcard:focus-visible {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: 0 14px 30px rgba(4, 10, 24, 0.6);
+  outline: none;
+}
+
+.gcard:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+.gcard.is-off { display: none; }
+
+/* every picture is the same shape, so the shelf stays even */
+.gcard .art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 64%),
+    linear-gradient(150deg, rgba(30, 44, 80, 0.9), rgba(10, 16, 34, 0.95));
+  border-bottom: 1px solid var(--line);
+}
+
+.gcard .art svg { width: clamp(46px, 11vw, 66px); height: auto; transition: transform 0.2s ease; }
+.gcard:hover .art svg { transform: scale(1.08) rotate(-3deg); }
+
+.gcard .fresh {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: linear-gradient(120deg, #7fe3ff, #8b7bff);
+  color: #06122a;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.gcard .body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 12px 14px;
+  flex: 1;
+}
+
+/* on a 150px-wide card a title and a tag cannot share a line without the
+   title breaking after "Khelo", so the tag sits under it instead */
+.gcard .head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.gcard h3 {
+  margin: 0;
+  font-size: clamp(15px, 3.8vw, 17px);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.gcard .tag {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.gcard p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* style.css draws .meta span as a pill; inside these small cards that turned
+   every fact into a button and made each card twice as tall */
+.gcard .meta {
+  margin-top: auto;
+  display: block;
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.gcard .meta span {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
+  color: inherit;
+}
+
+.gcard .meta span + span::before {
+  content: " \00B7  ";
+  color: var(--dim);
+}
+
+.gcard .play {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 900;
+}
+
+.empty {
+  margin: 0 0 40px;
+  padding: 28px;
+  text-align: center;
+  color: var(--muted);
+  border: 1px dashed var(--line);
+  border-radius: 16px;
+}
+
+/* ---------------- wider screens ---------------- */
+@media (max-width: 420px) {
+  .hero .eyebrow { font-size: 10px; letter-spacing: 0.06em; padding: 5px 10px; }
+  .spot-in { padding: 14px; gap: 12px; }
+  .spot-body h2 { font-size: 22px; }
+  .spot-body p { font-size: 13.5px; margin-bottom: 10px; }
+  .spot-cta { min-height: 42px; }
+}
+
+@media (min-width: 640px) {
+  .spot-in { grid-template-columns: 0.9fr 1.1fr; gap: 22px; padding: 20px; }
+  .spot-art { aspect-ratio: 16 / 10; }
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+}
+
+@media (min-width: 1000px) {
+  .hero { padding-top: 64px; }
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .spot-in { grid-template-columns: 1fr 1.15fr; padding: 26px; }
+  .gcard p { font-size: 13px; }
+}
+
+/* somebody who asked for less motion gets less motion */
+@media (prefers-reduced-motion: reduce) {
+  .btn, .spot, .gcard, .gcard .art svg { transition: none; }
+  .gcard:hover, .spot:hover, .btn:hover { transform: none; }
+  .gcard:hover .art svg { transform: none; }
+}

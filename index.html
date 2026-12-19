@@ -40,6 +40,7 @@
 
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link rel="stylesheet" href="style.css?v=61">
+  <link rel="stylesheet" href="home.css?v=1">
 </head>
 <body>
   <div class="glow" aria-hidden="true"></div>
@@ -54,32 +55,57 @@
 
   <main class="wrap">
     <section class="hero">
-      <p class="eyebrow">A tiny arcade</p>
-      <h1>Small games.<br><em>Big fun.</em></h1>
+      <p class="eyebrow"><i></i>7 games &middot; no install &middot; no sign-up</p>
+      <h1>Pick a game.<br><em>Start playing.</em></h1>
       <p class="lede">
-        Seven little games, every one written in <b>Python</b> and running
-        right here in your browser. No installs, no server, nothing to sign up for.
+        Ludo with your friends, a 3D battle royale, chess, logic puzzles, a daily
+        word. Every one written in <b>Python</b> and running right here in your
+        browser.
       </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#games">Browse the games</a>
+        <a class="btn" href="games/ludo/">Play Ludo <b>&#8594;</b></a>
+      </div>
     </section>
 
-    <div class="filters" role="group" aria-label="Filter games">
-      <button class="chip is-on" type="button" data-f="all">All</button>
-      <button class="chip" type="button" data-f="board">Board</button>
-      <button class="chip" type="button" data-f="arcade">Arcade</button>
-      <button class="chip" type="button" data-f="physics">Physics</button>
-      <button class="chip" type="button" data-f="brain">Brain</button>
-      <button class="chip" type="button" data-f="word">Word</button>
-      <button class="chip" type="button" data-f="3d">3D</button>
+    <a class="spot" href="games/ludo/">
+      <div class="spot-in">
+        <div class="spot-art" aria-hidden="true"><svg viewBox="0 0 64 64"> <rect x="5" y="5" width="23" height="23" rx="6" fill="#ff3b5c"/> <rect x="36" y="5" width="23" height="23" rx="6" fill="#22c55e"/> <rect x="36" y="36" width="23" height="23" rx="6" fill="#fbbf24"/> <rect x="5" y="36" width="23" height="23" rx="6" fill="#3b82f6"/> <circle cx="32" cy="32" r="9" fill="#0b1224"/> <circle cx="32" cy="32" r="3.4" fill="#ffffff"/> </svg></div>
+        <div class="spot-body">
+          <span class="badge">Most played</span>
+          <h2>Khelo Ludo</h2>
+          <p>Six rule sets from Classic to Wild, teams or free-for-all, a real
+             tumbling die and a room you can invite a friend into.</p>
+          <span class="spot-cta">Play now &#8594;</span>
+        </div>
+      </div>
+    </a>
+
+    <div class="bar">
+      <h2 id="games">All games</h2>
+      <div class="filters" role="group" aria-label="Filter games">
+        <button class="chip is-on" type="button" data-f="all">All</button>
+        <button class="chip" type="button" data-f="board">Board</button>
+        <button class="chip" type="button" data-f="arcade">Arcade</button>
+        <button class="chip" type="button" data-f="physics">Physics</button>
+        <button class="chip" type="button" data-f="brain">Brain</button>
+        <button class="chip" type="button" data-f="word">Word</button>
+        <button class="chip" type="button" data-f="3d">3D</button>
+      </div>
     </div>
 
     <section class="grid" aria-label="Games">
-
-      <a class="card" href="games/chess/" data-cat="board"
-         style="--accent:#d9a441;--i:0">
-        <div class="art" aria-hidden="true">
-          <span class="art-grid"></span>
-          <span class="fresh">New</span>
-          <span class="art-icon"><svg viewBox="0 0 64 64">
+      <a class="gcard" href="games/ludo/" data-cat="board" style="--accent:#ffb703">
+        <div class="art" aria-hidden="true"><span class="fresh">New</span><svg viewBox="0 0 64 64"> <rect x="5" y="5" width="23" height="23" rx="6" fill="#ff3b5c"/> <rect x="36" y="5" width="23" height="23" rx="6" fill="#22c55e"/> <rect x="36" y="36" width="23" height="23" rx="6" fill="#fbbf24"/> <rect x="5" y="36" width="23" height="23" rx="6" fill="#3b82f6"/> <circle cx="32" cy="32" r="9" fill="#0b1224"/> <circle cx="32" cy="32" r="3.4" fill="#ffffff"/> </svg></div>
+        <div class="body">
+          <div class="head"><h3>Ludo</h3><span class="tag">Board</span></div>
+          <p>The classic race home. Six rule sets, 2 to 4 players, or two against two.</p>
+          <div class="meta"><span>2-4 players</span><span>Six rule sets</span><span>Online rooms</span></div>
+          <span class="play">Play <b>&#8594;</b></span>
+        </div>
+      </a>
+      <a class="gcard" href="games/chess/" data-cat="board" style="--accent:#d9a441">
+        <div class="art" aria-hidden="true"><span class="fresh">New</span><svg viewBox="0 0 64 64">
             <rect x="4" y="4" width="56" height="56" rx="8" fill="#8a5a34"/>
             <rect x="4" y="4" width="14" height="14" fill="#e8d3ae"/>
             <rect x="18" y="4" width="14" height="14" fill="#6d4726"/>
@@ -91,116 +117,59 @@
             <rect x="46" y="18" width="14" height="14" fill="#e8d3ae"/>
             <path d="M26 46h12l-2-8h-8z" fill="#fbf7ee" stroke="#4e4128" stroke-width="2"/>
             <circle cx="32" cy="33" r="5" fill="#fbf7ee" stroke="#4e4128" stroke-width="2"/>
-          </svg></span>
-        </div>
+          </svg></div>
         <div class="body">
-          <div class="head">
-            <h3>Khelo Chess</h3>
-            <span class="tag">Board</span>
-          </div>
-          <p>Full chess rules, ten levels and a computer that thinks ahead. Castling, en passant and promotion all work.</p>
-          <span class="meta">2 players &middot; online rooms</span>
+          <div class="head"><h3>Chess</h3><span class="tag">Board</span></div>
+          <p>Full chess, ten levels, and a computer that thinks ahead.</p>
+          <div class="meta"><span>2 players</span><span>Online rooms</span></div>
+          <span class="play">Play <b>&#8594;</b></span>
         </div>
       </a>
-
-      <a class="card wide" href="games/ludo/" data-cat="board"
-         style="--accent:#ffb703;--i:0">
-        <div class="art" aria-hidden="true">
-          <span class="art-grid"></span>
-          <span class="fresh">New</span>
-          <span class="art-icon"><svg viewBox="0 0 64 64"> <rect x="5" y="5" width="23" height="23" rx="6" fill="#ff3b5c"/> <rect x="36" y="5" width="23" height="23" rx="6" fill="#22c55e"/> <rect x="36" y="36" width="23" height="23" rx="6" fill="#fbbf24"/> <rect x="5" y="36" width="23" height="23" rx="6" fill="#3b82f6"/> <circle cx="32" cy="32" r="9" fill="#0b1224"/> <circle cx="32" cy="32" r="3.4" fill="#ffffff"/> </svg></span>
-        </div>
+      <a class="gcard" href="games/battle/" data-cat="3d" style="--accent:#7ef0c0">
+        <div class="art" aria-hidden="true"><svg viewBox="0 0 64 64"> <path d="M22.8 7.0 L27.9 7.0 L25.2 9.9 L26.3 12.4 L24.3 12.7 L25.0 15.1 L28.9 17.1 L27.3 19.9 L31.9 22.4 L41.1 24.6 L42.2 21.2 L43.1 23.8 L48.2 23.7 L47.5 21.9 L55.2 18.8 L57.6 21.4 L57.1 23.2 L53.6 24.1 L49.7 33.2 L48.6 29.7 L47.4 31.3 L46.6 30.0 L48.9 27.2 L44.3 26.7 L41.8 24.1 L43.0 33.8 L41.2 32.6 L38.3 37.0 L27.6 45.3 L26.9 55.7 L22.8 60.0 L15.7 44.6 L14.7 32.6 L11.1 35.6 L7.8 32.5 L10.4 31.2 L6.4 29.9 L11.6 28.4 L8.9 23.0 L13.0 21.5 L19.0 13.3 L16.0 11.6 L16.9 7.7 L14.1 5.6 L18.6 4.0 Z" fill="#2f6b45" stroke="#9ff0c0" stroke-width="1.6" stroke-linejoin="round"/> <circle cx="32" cy="32" r="17" fill="none" stroke="#4aa8ff" stroke-width="1.6" stroke-dasharray="4 3"/> <circle cx="30" cy="30" r="2.6" fill="#ff5c7a"/> <circle cx="36" cy="36" r="2.6" fill="#ff5c7a"/> <circle cx="31" cy="38" r="3.0" fill="#7ef0c0"/> </svg></div>
         <div class="body">
-          <div class="head">
-            <h3>Khelo Ludo</h3>
-            <span class="tag">Board</span>
-          </div>
-          <p>The classic race home. Roll a 6 to get a token out, chase the ring, and send your rivals back to their yard. Play 2, 3 or 4 players &mdash; or 2 against 2.</p>
-          <div class="meta"><span>2-4 players</span><span>Single or teams</span></div>
-          <span class="go">Play <b>&#8594;</b></span>
-        </div>
-      </a>
-      <a class="card" href="games/fly/" data-cat="arcade"
-         style="--accent:#36e7ff;--i:1">
-        <div class="art" aria-hidden="true">
-          <span class="art-grid"></span>
-          <span class="art-icon"><svg viewBox="0 0 64 64"> <ellipse cx="30" cy="34" rx="17" ry="14" fill="#ffd23f"/> <path d="M45 28l13 6-13 6z" fill="#ff7b00"/> <circle cx="38" cy="26" r="7.5" fill="#fff"/> <circle cx="40.5" cy="26" r="3" fill="#111827"/> <path d="M22 30q-9 7-16 2 7-9 16-6z" fill="#ffb703"/> </svg></span>
-        </div>
-        <div class="body">
-          <div class="head">
-            <h3>Khelo Fly</h3>
-            <span class="tag">Arcade</span>
-          </div>
-          <p>Flappy-Bird-style flying. Tap to flap, dodge the pipes, and chase your best score as the gaps tighten.</p>
-          <div class="meta"><span>Tap / Space</span><span>Best score saved</span></div>
-          <span class="go">Play <b>&#8594;</b></span>
-        </div>
-      </a>
-      <a class="card" href="games/hillclimb/" data-cat="physics"
-         style="--accent:#ffb703;--i:2">
-        <div class="art" aria-hidden="true">
-          <span class="art-grid"></span>
-          <span class="art-icon"><svg viewBox="0 0 64 64"> <path d="M6 40h52v7H6z" fill="#e63946"/> <path d="M13 40l6-13h18l7 13z" fill="#e63946"/> <path d="M20 33l4-6h10l4 6z" fill="#c1121f"/> <circle cx="19" cy="49" r="6.5" fill="#1c2233"/> <circle cx="47" cy="49" r="6.5" fill="#1c2233"/> <circle cx="19" cy="49" r="2.6" fill="#7b8798"/> <circle cx="47" cy="49" r="2.6" fill="#7b8798"/> </svg></span>
-        </div>
-        <div class="body">
-          <div class="head">
-            <h3>Khelo Climb</h3>
-            <span class="tag">Physics</span>
-          </div>
-          <p>Hill-climb driving. Hold the gas to conquer the slopes — but land on your head and it's over.</p>
-          <div class="meta"><span>Arrows / D-A</span><span>Fuel + distance</span></div>
-          <span class="go">Play <b>&#8594;</b></span>
-        </div>
-      </a>
-      <a class="card" href="games/puzzle/" data-cat="brain"
-         style="--accent:#7ef0c0;--i:3">
-        <div class="art" aria-hidden="true">
-          <span class="art-grid"></span>
-          <span class="art-icon"><svg viewBox="0 0 64 64"> <rect x="8" y="8" width="21" height="21" rx="5" fill="#7ef0c0"/> <rect x="35" y="8" width="21" height="21" rx="5" fill="#4fd8a6"/> <rect x="8" y="35" width="21" height="21" rx="5" fill="#4fd8a6"/> <circle cx="45.5" cy="45.5" r="10.5" fill="#7ef0c0"/> </svg></span>
-        </div>
-        <div class="body">
-          <div class="head">
-            <h3>Khelo Puzzles</h3>
-            <span class="tag">Brain</span>
-          </div>
-          <p>10 levels, a different puzzle each time — Lights Out, Hanoi, Nonogram, Sudoku, N-Queens and more. Each one is harder than the last.</p>
-          <div class="meta"><span>Click / type</span><span>Hints included</span></div>
-          <span class="go">Play <b>&#8594;</b></span>
-        </div>
-      </a>
-      <a class="card" href="games/word/" data-cat="word"
-         style="--accent:#7ef0c0;--i:4">
-        <div class="art" aria-hidden="true">
-          <span class="art-grid"></span>
-          <span class="art-icon"><svg viewBox="0 0 64 64"> <rect x="4" y="6" width="16" height="16" rx="4" fill="#22c55e"/> <rect x="24" y="6" width="16" height="16" rx="4" fill="#39445c"/> <rect x="44" y="6" width="16" height="16" rx="4" fill="#39445c"/> <rect x="4" y="26" width="16" height="16" rx="4" fill="#39445c"/> <rect x="24" y="26" width="16" height="16" rx="4" fill="#fbbf24"/> <rect x="44" y="26" width="16" height="16" rx="4" fill="#39445c"/> <rect x="4" y="46" width="16" height="16" rx="4" fill="#39445c"/> <rect x="24" y="46" width="16" height="16" rx="4" fill="#39445c"/> <rect x="44" y="46" width="16" height="16" rx="4" fill="#22c55e"/> </svg></span>
-        </div>
-        <div class="body">
-          <div class="head">
-            <h3>Khelo Word</h3>
-            <span class="tag">Daily</span>
-          </div>
-          <p>The five letter word game. Six guesses, and every tile tells you what it found &mdash; green for the right place, amber for the wrong one. A new word every day, or practise as much as you like.</p>
-          <div class="meta"><span>Daily + practice</span><span>Streaks &amp;amp; sharing</span></div>
-          <span class="go">Play <b>&#8594;</b></span>
-        </div>
-      </a>
-      <a class="card wide" href="games/battle/" data-cat="3d"
-         style="--accent:#ffb703;--i:5">
-        <div class="art" aria-hidden="true">
-          <span class="art-grid"></span>
-          <span class="art-icon"><svg viewBox="0 0 64 64"> <path d="M22.8 7.0 L27.9 7.0 L25.2 9.9 L26.3 12.4 L24.3 12.7 L25.0 15.1 L28.9 17.1 L27.3 19.9 L31.9 22.4 L41.1 24.6 L42.2 21.2 L43.1 23.8 L48.2 23.7 L47.5 21.9 L55.2 18.8 L57.6 21.4 L57.1 23.2 L53.6 24.1 L49.7 33.2 L48.6 29.7 L47.4 31.3 L46.6 30.0 L48.9 27.2 L44.3 26.7 L41.8 24.1 L43.0 33.8 L41.2 32.6 L38.3 37.0 L27.6 45.3 L26.9 55.7 L22.8 60.0 L15.7 44.6 L14.7 32.6 L11.1 35.6 L7.8 32.5 L10.4 31.2 L6.4 29.9 L11.6 28.4 L8.9 23.0 L13.0 21.5 L19.0 13.3 L16.0 11.6 L16.9 7.7 L14.1 5.6 L18.6 4.0 Z" fill="#2f6b45" stroke="#9ff0c0" stroke-width="1.6" stroke-linejoin="round"/> <circle cx="32" cy="32" r="17" fill="none" stroke="#4aa8ff" stroke-width="1.6" stroke-dasharray="4 3"/> <circle cx="30" cy="30" r="2.6" fill="#ff5c7a"/> <circle cx="36" cy="36" r="2.6" fill="#ff5c7a"/> <circle cx="31" cy="38" r="3.0" fill="#7ef0c0"/> </svg></span>
-        </div>
-        <div class="body">
-          <div class="head">
-            <h3>Khelo Battleground</h3>
-            <span class="tag">3D</span>
-          </div>
-          <p>A third-person battle royale on a 3D map shaped like India. Drop in with nine bots, run the hills, and stay inside the closing blue zone. Last one standing wins.</p>
+          <div class="head"><h3>Battleground</h3><span class="tag">3D</span></div>
+          <p>A third-person battle royale on a 3D map shaped like India.</p>
           <div class="meta"><span>3D world</span><span>10 players</span></div>
-          <span class="go">Play <b>&#8594;</b></span>
+          <span class="play">Play <b>&#8594;</b></span>
         </div>
       </a>
-
+      <a class="gcard" href="games/puzzle/" data-cat="brain" style="--accent:#7ef0c0">
+        <div class="art" aria-hidden="true"><svg viewBox="0 0 64 64"> <rect x="8" y="8" width="21" height="21" rx="5" fill="#7ef0c0"/> <rect x="35" y="8" width="21" height="21" rx="5" fill="#4fd8a6"/> <rect x="8" y="35" width="21" height="21" rx="5" fill="#4fd8a6"/> <circle cx="45.5" cy="45.5" r="10.5" fill="#7ef0c0"/> </svg></div>
+        <div class="body">
+          <div class="head"><h3>Puzzles</h3><span class="tag">Brain</span></div>
+          <p>Twenty logic puzzles, a new kind each level, with hints.</p>
+          <div class="meta"><span>20 levels</span><span>Hints</span></div>
+          <span class="play">Play <b>&#8594;</b></span>
+        </div>
+      </a>
+      <a class="gcard" href="games/word/" data-cat="word" style="--accent:#4ade80">
+        <div class="art" aria-hidden="true"><svg viewBox="0 0 64 64"> <rect x="4" y="6" width="16" height="16" rx="4" fill="#22c55e"/> <rect x="24" y="6" width="16" height="16" rx="4" fill="#39445c"/> <rect x="44" y="6" width="16" height="16" rx="4" fill="#39445c"/> <rect x="4" y="26" width="16" height="16" rx="4" fill="#39445c"/> <rect x="24" y="26" width="16" height="16" rx="4" fill="#fbbf24"/> <rect x="44" y="26" width="16" height="16" rx="4" fill="#39445c"/> <rect x="4" y="46" width="16" height="16" rx="4" fill="#39445c"/> <rect x="24" y="46" width="16" height="16" rx="4" fill="#39445c"/> <rect x="44" y="46" width="16" height="16" rx="4" fill="#22c55e"/> </svg></div>
+        <div class="body">
+          <div class="head"><h3>Word</h3><span class="tag">Word</span></div>
+          <p>Six guesses, one word a day, streaks and a shareable result.</p>
+          <div class="meta"><span>Daily</span><span>Practice</span></div>
+          <span class="play">Play <b>&#8594;</b></span>
+        </div>
+      </a>
+      <a class="gcard" href="games/hillclimb/" data-cat="physics" style="--accent:#ff9f45">
+        <div class="art" aria-hidden="true"><svg viewBox="0 0 64 64"> <path d="M6 40h52v7H6z" fill="#e63946"/> <path d="M13 40l6-13h18l7 13z" fill="#e63946"/> <path d="M20 33l4-6h10l4 6z" fill="#c1121f"/> <circle cx="19" cy="49" r="6.5" fill="#1c2233"/> <circle cx="47" cy="49" r="6.5" fill="#1c2233"/> <circle cx="19" cy="49" r="2.6" fill="#7b8798"/> <circle cx="47" cy="49" r="2.6" fill="#7b8798"/> </svg></div>
+        <div class="body">
+          <div class="head"><h3>Climb</h3><span class="tag">Physics</span></div>
+          <p>Gas, hills and fuel. Land on your head and the run is over.</p>
+          <div class="meta"><span>5 places</span><span>4 vehicles</span></div>
+          <span class="play">Play <b>&#8594;</b></span>
+        </div>
+      </a>
+      <a class="gcard" href="games/fly/" data-cat="arcade" style="--accent:#36e7ff">
+        <div class="art" aria-hidden="true"><svg viewBox="0 0 64 64"> <ellipse cx="30" cy="34" rx="17" ry="14" fill="#ffd23f"/> <path d="M45 28l13 6-13 6z" fill="#ff7b00"/> <circle cx="38" cy="26" r="7.5" fill="#fff"/> <circle cx="40.5" cy="26" r="3" fill="#111827"/> <path d="M22 30q-9 7-16 2 7-9 16-6z" fill="#ffb703"/> </svg></div>
+        <div class="body">
+          <div class="head"><h3>Fly</h3><span class="tag">Arcade</span></div>
+          <p>Tap to flap, dodge the pipes, and chase your best score.</p>
+          <div class="meta"><span>Tap / Space</span><span>Best saved</span></div>
+          <span class="play">Play <b>&#8594;</b></span>
+        </div>
+      </a>
     </section>
 
     <p class="empty" hidden>Nothing in that corner yet.</p>
@@ -220,7 +189,7 @@
   <script>
     (function () {
       var buttons = document.querySelectorAll(".filters .chip");
-      var cards = document.querySelectorAll(".grid .card");
+      var cards = document.querySelectorAll(".grid .gcard");
       var empty = document.querySelector(".empty");
 
       buttons.forEach(function (b) {
