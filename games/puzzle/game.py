@@ -789,6 +789,28 @@ def _setup_code():
             "guesses": [], "cur": [1, 1, 1], "slot": 0, "max": 99}
 
 
+def _sudoku_valid(g):
+    """
+    A finished 4x4 sudoku: every row, column and 2x2 box holds 1-4 once.
+
+    The puzzle used to be judged against one stored solution, but with only
+    seven givens about half of the dealt boards have a second valid answer -
+    so a player who solved it correctly was told they had not.
+    """
+    for y in range(4):
+        if sorted(g[y]) != [1, 2, 3, 4]:
+            return False
+    for x in range(4):
+        if sorted(g[y][x] for y in range(4)) != [1, 2, 3, 4]:
+            return False
+    for by in (0, 2):
+        for bx in (0, 2):
+            box = [g[by + dy][bx + dx] for dy in range(2) for dx in range(2)]
+            if sorted(box) != [1, 2, 3, 4]:
+                return False
+    return True
+
+
 def _setup_sudoku():
     grid = [[0] * 4 for _ in range(4)]
     fixed = [[False] * 4 for _ in range(4)]
@@ -989,7 +1011,7 @@ def _is_solved():
     if kind == "hanoi":
         return P["pegs"][2] == list(range(P["n"], 0, -1))
     if kind == "sudoku":
-        return all(P["grid"][y][x] == SUDOKU_SOL[y][x] for y in range(4) for x in range(4))
+        return _sudoku_valid(P["grid"])
     if kind == "nonogram":
         return P["grid"] == P["target"]
     if kind == "queens":
@@ -1253,6 +1275,20 @@ def _tap_cell(kind, gx, gy):
                 _note_wrong()
 
 
+def _sudoku_clash(g, gx, gy):
+    """Does this digit repeat in its row, column or box?"""
+    v = g[gy][gx]
+    if not v:
+        return False
+    if [g[gy][x] for x in range(4)].count(v) > 1:
+        return True
+    if [g[y][gx] for y in range(4)].count(v) > 1:
+        return True
+    bx, by = (gx // 2) * 2, (gy // 2) * 2
+    box = [g[by + dy][bx + dx] for dy in range(2) for dx in range(2)]
+    return box.count(v) > 1
+
+
 def _sudoku_put(d):
     if not P["sel"]:
         return
@@ -1261,7 +1297,7 @@ def _sudoku_put(d):
     _sound("click")
     if _is_solved():
         _win()
-    elif d != SUDOKU_SOL[gy][gx]:
+    elif d and _sudoku_clash(P["grid"], gx, gy):
         _note_wrong()
 
 

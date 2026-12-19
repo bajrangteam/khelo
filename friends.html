@@ -16,7 +16,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="shortcut icon" href="favicon-48.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=72">
+  <link rel="stylesheet" href="style.css?v=73">
 </head>
 <body>
   <div class="glow" aria-hidden="true"></div>
@@ -102,11 +102,11 @@
 
   <script type="module">
     import { init, user, onAuth, signIn, mountChip, cachedUsername, findPlayer,
-             ensurePlayerId } from "./auth.js?v=72";
+             ensurePlayerId } from "./auth.js?v=73";
     import { listFriends, listRequests, listInvites, listSent, sendRequest,
              acceptRequest, rejectRequest, removeFriend, inviteToRoom, dismissInvite,
              gameOfRoom,
-             setPresence, watch } from "./friends.js?v=72";
+             setPresence, watch } from "./friends.js?v=73";
 
 
     mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
@@ -278,7 +278,11 @@
         b.addEventListener("click", async () => {
           if (!roomCode) { $("room-note").textContent = "Set a room code first."; return; }
           b.disabled = true;
-          const r = await inviteToRoom(b.dataset.invite, roomCode, myName());
+          // the game matters: without it the invite always said "ludo" and a
+          // chess invite opened the Ludo board
+          let game = "";
+          try { game = await gameOfRoom(roomCode); } catch (e) { game = ""; }
+          const r = await inviteToRoom(b.dataset.invite, roomCode, myName(), game);
           b.textContent = r.ok ? "Invited" : "Failed";
           setTimeout(() => { b.disabled = false; b.textContent = "Invite"; }, 2500);
         });
@@ -398,6 +402,6 @@
     init().catch(() => {});
     paint(user());
   </script>
-  <script type="module" src="./invite-popup.js?v=72"></script>
+  <script type="module" src="./invite-popup.js?v=73"></script>
 </body>
 </html>

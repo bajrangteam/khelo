@@ -53,7 +53,20 @@ async function load() {
                                      : appMod.initializeApp(FIREBASE_CONFIG);
   db = dbMod.getDatabase(app);
   api = dbMod;
-  uid = randomId(6);
+
+  // Without a real sign-in every write under rooms/ is refused: the database
+  // rules require auth != null. Chess and Ludo both sign in anonymously;
+  // battle invented a random id and never authenticated, so its multiplayer
+  // could not work at all - create, join, positions, hits, chat and voice were
+  // all PERMISSION_DENIED.
+  try {
+    const authMod = await import(`${SDK}/firebase-auth.js`);
+    const auth = authMod.getAuth(app);
+    if (!auth.currentUser) await authMod.signInAnonymously(auth);
+    uid = (auth.currentUser && auth.currentUser.uid) || randomId(6);
+  } catch (e) {
+    uid = randomId(6);      // anonymous auth can be switched off in the console
+  }
 }
 
 // Create a room, or join one that already exists. Resolves to the code.

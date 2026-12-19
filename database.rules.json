@@ -13,7 +13,9 @@
           }
         },
         "players": {
-          ".write": "auth != null"
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
         },
         "actions": {
           ".write": "auth != null",
@@ -26,6 +28,12 @@
         },
         "rtc": {
           ".write": "auth != null"
+        },
+        "hits": {
+          ".write": "auth != null",
+          "$id": {
+            ".validate": "newData.hasChildren()"
+          }
         }
       }
     },
