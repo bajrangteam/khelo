@@ -885,7 +885,10 @@ def back_to_menu():
 
 
 def playing():
-    return screen == "playing"
+    # the intro is a card over the live game, and it says "hold the gas to
+    # start" - so the pedals have to be there to hold. They were hidden until
+    # the run began, which left the card with nothing to press.
+    return screen in ("playing", "intro")
 
 
 def select_level(i):
