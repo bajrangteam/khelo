@@ -451,6 +451,15 @@ change one of those files.** Two different specifiers for the same file (`auth.j
 
 `games/chess/test_chess.py` holds the checks: `python3 games/chess/test_chess.py`.
 
+## Credits
 
+Open-source work this project reuses, with thanks:
 
-
+- **planck.js** (MIT) — Box2D rewritten in JavaScript. Runs the hill climb car
+  and its obstacles: `games/hillclimb/physics.js`.
+- **annapurnageeks/rattletrap** (MIT) — smashable crates and rope-bridge
+  designs for the hill climb obstacles.
+- **nearbycoder/hapless-wheels** (MIT) — mines, seesaws, trampolines and boost
+  pads.
+- **markcastle/fliprunner** (MIT) — planks that shake and then fall.
+- **jonradoff/chessmata** (CC0) — the 3D chess pieces.

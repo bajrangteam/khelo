@@ -300,6 +300,10 @@ _cam_y = 0.0
 _flash = 0.0
 
 _phys_ok = False            # true once Box2D has the car
+# these are real bodies in the Box2D world now, so they must not also be a
+# painted bump - the car would hit the picture and the box at the same time
+PHYS_IDS = ("tyre", "barrel", "crate", "mine", "plank", "seesaw",
+            "trampoline", "boost")
 _phys_built_for = ""        # which level and car the world was built for
 rear = {"x": START_X, "y": 0.0, "vx": 0.0, "vy": 0.0, "contact": True, "spin": 0.0}
 front = {"x": START_X + 64.0, "y": 0.0, "vx": 0.0, "vy": 0.0, "contact": True, "spin": 0.0}
@@ -537,6 +541,8 @@ def _ground_y(x):
     """Ground height including obstacle profiles - bumps and craters."""
     h = terrain(x)
     for ob in rocks:
+        if ob.get("id") in PHYS_IDS:
+            continue          # a real body is in the world; the picture is not the ground
         dx = x - ob["x"]
         if -ob["w"] < dx < ob["w"]:
             surface = terrain(x) - _bump_at(ob, x)
@@ -605,6 +611,33 @@ def _phys_prepare():
     except Exception:
         _phys_ok = False
         return False
+
+
+def _phys_spawn_props():
+    """Hand the run's obstacles to Box2D, so they are really there."""
+    if not _phys_ok:
+        return
+    try:
+        out = []
+        for ob in rocks:
+            if ob.get("id") not in PHYS_IDS:
+                continue
+            kind = ob["id"]
+            if kind == "crate":
+                out.append({"kind": kind, "x": ob["x"],
+                            "y": terrain(ob["x"]) - ob["h"] * 0.5,
+                            "w": max(36.0, ob["w"] * 1.1),
+                            "h": max(36.0, ob["h"] * 1.1)})
+            elif kind in ("tyre", "barrel", "mine"):
+                out.append({"kind": kind, "x": ob["x"],
+                            "y": terrain(ob["x"]) - ob["h"] * 0.9})
+            elif kind in ("plank", "seesaw", "trampoline", "boost"):
+                out.append({"kind": kind, "x": ob["x"],
+                            "y": terrain(ob["x"]) - 10.0,
+                            "w": max(90.0, ob["w"] * 2.4)})
+        js.phys.props(json.dumps(out))
+    except Exception as e:
+        print("khelo: obstacles could not reach Box2D:", e)
 
 
 def _phys_substep(dt, throttle):
@@ -742,6 +775,7 @@ def _begin_play():
     reset_run()
     _phys_built_for = ""       # a new run gets a fresh world
     _phys_prepare()
+    _phys_spawn_props()
     screen = "playing"
     _sound("start")
 
@@ -1111,6 +1145,74 @@ def _draw_items():
         ctx.fillText("F", sx, f["y"] + 3)
 
 
+def _draw_props():
+    """
+    The obstacles that live in the Box2D world.
+
+    Drawn from the bodies' own positions, so what you see is where they
+    actually are - a barrel that rolled downhill is drawn downhill.
+    """
+    if not _phys_ok:
+        return
+    try:
+        states = js.phys.propStates()
+    except Exception:
+        return
+    for st in states:
+        if st.dead:
+            continue
+        sx = st.x - _cam
+        if sx < -140 or sx > W + 140:
+            continue
+        kind = st.kind
+        if kind in ("tyre", "barrel", "mine"):
+            r = float(st.r)
+            ctx.beginPath()
+            ctx.arc(sx, st.y, r, 0, 6.2832)
+            if kind == "mine":
+                ctx.fillStyle = "#b83232"
+                ctx.fill()
+                ctx.fillStyle = "#2a1010"
+                for k in range(6):
+                    a = k * 1.047 + float(st.a)
+                    ctx.beginPath()
+                    ctx.arc(sx + math.cos(a) * r * 0.45,
+                            st.y + math.sin(a) * r * 0.45, r * 0.14, 0, 6.2832)
+                    ctx.fill()
+            else:
+                ctx.fillStyle = "#2b2b31" if kind == "tyre" else "#8a5a2b"
+                ctx.fill()
+                ctx.beginPath()
+                ctx.arc(sx, st.y, r * 0.45, 0, 6.2832)
+                ctx.fillStyle = "#1b1b20" if kind == "tyre" else "#b8813f"
+                ctx.fill()
+        elif kind == "crate":
+            ctx.save()
+            ctx.translate(sx, st.y)
+            ctx.rotate(float(st.a))
+            w, h = float(st.w), float(st.h)
+            ctx.fillStyle = "#a9702f"
+            ctx.fillRect(-w / 2, -h / 2, w, h)
+            ctx.strokeStyle = "#6f4517"
+            ctx.lineWidth = 3
+            ctx.strokeRect(-w / 2, -h / 2, w, h)
+            ctx.beginPath()
+            ctx.moveTo(-w / 2, -h / 2); ctx.lineTo(w / 2, h / 2)
+            ctx.moveTo(w / 2, -h / 2); ctx.lineTo(-w / 2, h / 2)
+            ctx.stroke()
+            ctx.restore()
+        elif kind in ("plank", "seesaw", "trampoline", "boost"):
+            w = float(st.w) if st.w else 100.0
+            col = {"plank": "#8a5a2b", "seesaw": "#9c6a34",
+                   "trampoline": "#2f9e6a", "boost": "#3fa9e0"}[kind]
+            ctx.save()
+            ctx.translate(sx, st.y)
+            ctx.rotate(float(st.a))
+            ctx.fillStyle = col
+            ctx.fillRect(-w / 2, -5, w, 10)
+            ctx.restore()
+
+
 def _profile_path(ob):
     """The obstacle silhouette: the top edge is the surface the car rides on,
     the bottom edge follows the terrain itself, so on a slope the shape sits
@@ -1137,6 +1239,8 @@ def _profile_path(ob):
 
 def _draw_obstacles():
     for ob in rocks:
+        if ob.get("id") in PHYS_IDS:
+            continue          # a real body draws itself, from _draw_props
         if not _visible(ob["x"]):
             continue
         style = ob["style"]
@@ -1974,6 +2078,7 @@ def draw():
     _draw_parallax(theme)
     _draw_terrain(theme)
     _draw_obstacles()
+    _draw_props()
     _draw_items()
     _draw_car()
     ctx.restore()

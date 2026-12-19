@@ -107,6 +107,7 @@
     if (key !== terrainKey) {
       terrainKey = key;
       buildTerrain(points || []);
+      watchContacts();
     }
     ready = true;
     return true;
@@ -141,11 +142,192 @@
     };
   }
 
+  // -------------------------------------------------------------------------
+  // Obstacles
+  //
+  // Designs taken from three MIT-licensed browser games, all of which drive
+  // Box2D the same way this file does:
+  //   annapurnageeks/rattletrap   - smashable crates, rope bridges
+  //   nearbycoder/hapless-wheels  - mines, seesaws, trampolines, boost pads
+  //   markcastle/fliprunner       - planks that shake and fall
+  // Every one is an ordinary Box2D body or joint, so the car really hits it.
+  // -------------------------------------------------------------------------
+  var props = [];            // { body, kind, w, h, r, dead, shake }
+  var events = [];           // things that happened this frame, for the game
+
+  function addProp(spec) {
+    if (!WORLD) return null;
+    var x = spec.x, y = spec.y, kind = spec.kind;
+    var body = null;
+
+    if (kind === "tyre" || kind === "barrel") {
+      // a cylinder lying on its side: a circle body, so it rolls
+      var r = kind === "barrel" ? 0.30 : 0.36;
+      body = WORLD.createDynamicBody({
+        position: planck.Vec2(x / PPM, -y / PPM),
+        angularDamping: kind === "barrel" ? 0.55 : 0.35,
+        linearDamping: 0.05,
+      });
+      body.createFixture(planck.Circle(r), {
+        density: kind === "barrel" ? 1.2 : 1.6,
+        friction: kind === "barrel" ? 0.7 : 1.3,
+        restitution: 0.15,
+      });
+      props.push({ body: body, kind: kind, r: r * PPM, dead: false });
+
+    } else if (kind === "crate") {
+      // a box that breaks: the fixture is destroyed on a hard enough hit
+      body = WORLD.createDynamicBody({
+        position: planck.Vec2(x / PPM, -y / PPM),
+        angularDamping: 0.5,
+      });
+      var hw = (spec.w || 46) / PPM / 2, hh = (spec.h || 46) / PPM / 2;
+      var fx = body.createFixture(planck.Box(hw, hh), {
+        density: 0.8, friction: 0.8, restitution: 0.05,
+      });
+      var p = { body: body, kind: kind, w: hw * 2 * PPM, h: hh * 2 * PPM,
+                dead: false, fx: fx };
+      props.push(p);
+
+    } else if (kind === "mine") {
+      body = WORLD.createBody({ position: planck.Vec2(x / PPM, -y / PPM) });
+      body.createFixture(planck.Circle(0.34), {
+        isSensor: true,   // it does not block the car, it goes off
+      });
+      props.push({ body: body, kind: kind, r: 0.34 * PPM, dead: false });
+
+    } else if (kind === "plank") {
+      // fliprunner: touch it and it shakes, then the bolt gives way
+      var pw = (spec.w || 120) / PPM / 2;
+      body = WORLD.createDynamicBody({
+        position: planck.Vec2(x / PPM, -y / PPM),
+        type: "static",
+      });
+      body.createFixture(planck.Box(pw, 0.09), { friction: 1.0 });
+      props.push({ body: body, kind: kind, w: pw * 2 * PPM, h: 8,
+                   dead: false, shake: 0, fall: false });
+
+    } else if (kind === "seesaw") {
+      // hapless-wheels: a plank on one revolute joint in the middle
+      var sw = (spec.w || 150) / PPM / 2;
+      var pivot = WORLD.createBody({ position: planck.Vec2(x / PPM, -y / PPM) });
+      body = WORLD.createDynamicBody({
+        position: planck.Vec2(x / PPM, -y / PPM),
+        angularDamping: 0.4,
+      });
+      body.createFixture(planck.Box(sw, 0.10), { density: 1.0, friction: 1.0 });
+      WORLD.createJoint(planck.RevoluteJoint({}, pivot, body,
+                        body.getPosition()));
+      props.push({ body: body, kind: kind, w: sw * 2 * PPM, h: 9, dead: false });
+
+    } else if (kind === "trampoline") {
+      // a plank on a spring: land on it and it throws you back
+      var tw = (spec.w || 120) / PPM / 2;
+      var anchor = WORLD.createBody({ position: planck.Vec2(x / PPM, -y / PPM) });
+      body = WORLD.createDynamicBody({
+        position: planck.Vec2(x / PPM, -y / PPM),
+        angularDamping: 0.9,
+      });
+      body.createFixture(planck.Box(tw, 0.08), {
+        density: 0.6, friction: 0.9, restitution: 0.2,
+      });
+      WORLD.createJoint(planck.PrismaticJoint({
+        enableLimit: true, lowerTranslation: -0.28, upperTranslation: 0.05,
+        enableMotor: false,
+      }, anchor, body, body.getPosition(), planck.Vec2(0, 1)));
+      WORLD.createJoint(planck.DistanceJoint({
+        frequencyHz: 5.5, dampingRatio: 0.25,
+        length: 0.001,
+      }, anchor, body));
+      props.push({ body: body, kind: kind, w: tw * 2 * PPM, h: 8, dead: false });
+
+    } else if (kind === "boost") {
+      body = WORLD.createBody({ position: planck.Vec2(x / PPM, -y / PPM) });
+      body.createFixture(planck.Box((spec.w || 90) / PPM / 2, 0.12),
+                         { isSensor: true });
+      props.push({ body: body, kind: kind, w: (spec.w || 90), h: 12, dead: false });
+    }
+    return body;
+  }
+
+  function buildProps(list) {
+    props.forEach(function (p) {
+      try { if (p.body) WORLD.destroyBody(p.body); } catch (e) {}
+    });
+    props = [];
+    events = [];
+    // a JSON string, because a Python list arrives as a PyProxy and its
+    // entries are not plain objects here
+    var arr = list;
+    if (typeof list === "string") {
+      try { arr = JSON.parse(list); } catch (e) { arr = []; }
+    }
+    (arr || []).forEach(addProp);
+  }
+
+  function carBody() { return car ? car.chassis : null; }
+
+  function propStates() {
+    // what the page needs to draw each prop
+    return props.map(function (p) {
+      var pos = p.body.getPosition();
+      return {
+        kind: p.kind, dead: p.dead,
+        x: pos.x * PPM, y: -pos.y * PPM,
+        a: p.body.getAngle(),
+        w: p.w || 0, h: p.h || 0, r: p.r || 0,
+      };
+    });
+  }
+
+  function drainEvents() {
+    var e = events;
+    events = [];
+    return e;
+  }
+
+  // watch for the moments that matter: a crate hit hard, a mine touched
+  function watchContacts() {
+    if (!WORLD.__kheloContacts) {
+      WORLD.__kheloContacts = true;
+      WORLD.on("begin-contact", function (contact) {
+        var a = contact.getFixtureA().getBody();
+        var b = contact.getFixtureB().getBody();
+        var mine = null, crate = null;
+        props.forEach(function (p) {
+          if (p.body === a) { if (p.kind === "mine") mine = p; if (p.kind === "crate") crate = p; }
+          if (p.body === b) { if (p.kind === "mine") mine = p; if (p.kind === "crate") crate = p; }
+        });
+        if (mine && !mine.dead) {
+          mine.dead = true;
+          events.push({ kind: "mine", x: mine.body.getPosition().x * PPM,
+                        y: -mine.body.getPosition().y * PPM });
+        }
+        if (crate && !crate.dead) {
+          // only a real hit breaks it, not a gentle nudge
+          var v = crate.body.getLinearVelocity();
+          var speed = Math.hypot(v.x, v.y);
+          var other = (crate.body === a) ? b : a;
+          var ov = other.getLinearVelocity();
+          var rel = Math.hypot(v.x - ov.x, v.y - ov.y);
+          if (rel > 4.5) {
+            crate.dead = true;
+            events.push({ kind: "crate", x: crate.body.getPosition().x * PPM,
+                          y: -crate.body.getPosition().y * PPM });
+          }
+        }
+      });
+    }
+  }
+
   window.phys = {
     ok: ok,
     ensure: ensure,
     reset: reset,
     step: step,
+    props: buildProps,
+    propStates: propStates,
+    events: drainEvents,
     PPM: PPM,
   };
 })();
