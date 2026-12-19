@@ -2757,7 +2757,7 @@ def net_action(raw):
     if d.get("a") != "move":
         return
     frm, to = int(d.get("f", -1)), int(d.get("t", -1))
-    promo = d.get("p", "") or "q"
+    promo = d.get("p", "")       # "" for an ordinary move, the piece on promotion
     # Compare the two squares only: legal_moves reports the promotion as "",
     # so a guest's promotion never matched and was dropped without a word.
     legal = [(m[0], m[1]) for m in legal_moves(board, turn, ep_square, castle)]
