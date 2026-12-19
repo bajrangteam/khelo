@@ -1284,6 +1284,10 @@ def tap(x, y):
                 _sound("click")
                 if tag == "back":
                     state = "mode"
+                elif tag == "rp:next":
+                    globals()["rules_page"] = (int(globals().get("rules_page", 0)) + 1)
+                    if globals()["rules_page"] >= int(math.ceil(len(DIALS) / 9.0)):
+                        globals()["rules_page"] = 0
                 elif tag.startswith("r:"):
                     toggle_rule(tag[2:])
                 return
@@ -2491,11 +2495,19 @@ def _draw_mode():
     ch = min(132.0, cw * 0.55)
     rows = int(math.ceil(len(names_) / float(cols)))
 
-    head = 118.0                       # title and the line under it
+    head = 112.0                       # title and the line under it
     cards_h = rows * (ch + gap)
-    tail = 6 + 72 + 58 + 40            # players, play, the two buttons
+    # measured, not guessed: the player row, the play button, the two small
+    # buttons and the bottom margin. It used to be short, which pushed Custom
+    # and Help off the bottom of a laptop screen.
+    tail = 12 + 26 + 38 + 14 + 50 + 12 + 40 + 14
     block = head + cards_h + tail
-    top = max(20.0, (H - block) / 2.0)
+    if block > H - 16:
+        # a short window: shrink the cards rather than lose a control
+        ch = max(64.0, ch - (block - (H - 16)) / max(1, rows))
+        cards_h = rows * (ch + gap)
+        block = head + cards_h + tail
+    top = max(10.0, (H - block) / 2.0)
 
     _title("KHELO LUDO", top + 40, 30 if narrow else 38)
     _wrap("Pick a way to play - every card is a different rule set.",
@@ -2525,8 +2537,10 @@ def _draw_mode():
     by = oy + cards_h + 6
 
     _wrap("Players", W / 2, by + 12, 200, 12, "#8fa3c9")
+    # three counts plus Team - four buttons, three gaps. Measuring three put
+    # Team off the right edge of a phone.
     cwid = min(84.0, (W - 2 * pad - 3 * gap) / 4.0)
-    total = 3 * cwid + 3 * gap
+    total = 4 * cwid + 3 * gap
     ox = (W - total) / 2.0
     for i, n in enumerate((2, 3, 4)):
         x = ox + i * (cwid + gap)
@@ -2673,8 +2687,12 @@ HELP_TEXT = {
                             "coloured column. It needs the exact number to "
                             "land on the centre. Overshooting is not allowed "
                             "(Classic, Quick, Master, One Kill)."),
-        ("Winning", "Get every token to the centre. Quick and One Kill end "
-                    "the moment your first token arrives."),
+        ("Winning", "Get every token to the centre. Quick and One Kill count "
+                    "a player as finished the moment their first token "
+                    "arrives."),
+        ("Places", "The match does not stop at the first finisher. It runs "
+                   "until 1st, 2nd, 3rd and 4th are all decided, and the "
+                   "centre of the board names each one as they finish."),
     ],
     "classic": [
         ("Tokens", "Four each."),
@@ -2689,7 +2707,9 @@ HELP_TEXT = {
                                      "them."),
         ("Another roll", "On a 6, on a capture, and on getting a token home."),
         ("Home column", "Exact roll needed. Overshoot is not offered."),
-        ("Winning", "All four tokens in the centre."),
+        ("Winning", "All four tokens in the centre - that is 1st place."),
+        ("Then what", "The others keep playing for 2nd, 3rd and 4th. A "
+                      "finished player is skipped and does not get the dice."),
         ("In one line", "The full game, nothing switched off."),
     ],
     "quick": [
@@ -2907,7 +2927,7 @@ DIALS = [
     ("kill_to_enter", "Entering the home column", "Any time", "After a kill"),
     ("capture_forced", "Capturing", "Optional", "Compulsory"),
     ("tokens", "Tokens each", None, None),
-    ("first_home_wins", "The game ends when", "All home", "One home"),
+    ("first_home_wins", "A player finishes when", "All home", "One home"),
     ("marks", "Colour-blind marks", "Shapes on", "Colour only"),
     ("reduced_motion", "Gentle motion", "Calm", "Full"),
     ("high_contrast", "High contrast", "On", "Off"),
@@ -2934,6 +2954,13 @@ def _dial_value(key):
 
 
 def _draw_rules():
+    """
+    The house rules.
+
+    Eighteen dials do not fit one screen, and the last ones used to fall off
+    the bottom - a dial you cannot reach is a feature you do not have. They
+    are shown nine at a time instead, with a page button.
+    """
     global _menu_hit
     _menu_hit = []
     _bg()
@@ -2945,10 +2972,16 @@ def _draw_rules():
     _wrap("Every table plays it differently. Tap a row to change it.",
           W / 2, 98, min(640, W - 30), 12)
 
+    per = 9
+    pages = int(math.ceil(len(DIALS) / float(per)))
+    page = max(0, min(pages - 1, int(globals().get("rules_page", 0))))
+    globals()["rules_page"] = page
+    chunk = DIALS[page * per:(page + 1) * per]
+
     top = 118.0
     bottom = H - 62
-    row_h = max(30.0, min(52.0, (bottom - top) / len(DIALS)))
-    for i, (key, label, a_, b_) in enumerate(DIALS):
+    row_h = max(30.0, min(52.0, (bottom - top) / max(1, len(chunk))))
+    for i, (key, label, a_, b_) in enumerate(chunk):
         y = top + i * row_h
         hit = (pad, y + 2, W - 2 * pad, row_h - 4)
         _panel(hit[0], hit[1], hit[2], hit[3],
@@ -2964,10 +2997,21 @@ def _draw_rules():
         ctx.fillText(val, W - pad - 12, y + row_h * 0.60)
         _menu_hit.append(("r:" + key, hit))
 
-    _button(W / 2 - min(110.0, W * 0.3), H - 50, min(220.0, W * 0.6), 40,
-            "Done", True, size=14)
-    _menu_hit.append(("back", (W / 2 - min(110.0, W * 0.3), H - 50,
-                               min(220.0, W * 0.6), 40)))
+    # the page button, and the two ends of the screen
+    if pages > 1:
+        bw = min(120.0, (W - 3 * pad) / 3.0)
+        bx = W - pad - bw
+        _button(bx, H - 50, bw, 40, "More \u2192" if page < pages - 1 else "Start over",
+                False, size=13)
+        _menu_hit.append(("rp:next", (bx, H - 50, bw, 40)))
+        ctx.textAlign = "center"
+        ctx.fillStyle = "#8fa3c9"
+        ctx.font = "700 11px %s" % FONT
+        ctx.fillText("page %d of %d" % (page + 1, pages), W / 2, H - 26)
+
+    _button(pad + (0 if pages > 1 else 0), H - 50,
+            min(140.0, (W - 3 * pad) / 3.0), 40, "Done", True, size=14)
+    _menu_hit.append(("back", (pad, H - 50, min(140.0, (W - 3 * pad) / 3.0), 40)))
 
 
 def _draw_count():
@@ -3088,6 +3132,14 @@ def _draw_setup():
 
 
 def _draw_over():
+    """
+    The end screen.
+
+    It used to say "WINNER!" and "All four tokens are home", which stopped
+    being true once the match began running to four places: the board decides
+    1st, 2nd, 3rd and 4th, and a Quick or One Kill game never has four tokens
+    home at all.
+    """
     global _menu_hit
     if winner is None or winner not in PAL:
         return
@@ -3099,50 +3151,48 @@ def _draw_over():
         ctx.globalAlpha = 0.85
         ctx.fill()
         ctx.globalAlpha = 1.0
-    ctx.fillStyle = "rgba(4, 10, 24, 0.80)"
+    ctx.fillStyle = "rgba(4, 10, 24, 0.84)"
     ctx.fillRect(0, 0, W, H)
 
     pad = 16.0
     cw = min(560.0, W - 2 * pad)
-    ch = min(300.0, H * 0.44)
+    order = finishers if finishers else [winner]
+    rows = len(order)
+    ch = min(130.0 + rows * 32.0, H - 40.0)
     cx = (W - cw) / 2.0
     cy = (H - ch) / 2.0
     _panel(cx, cy, cw, ch, "rgba(12, 20, 42, 0.97)", PAL[winner]["main"], 22)
 
+    scale = min(1.0, cw / 600.0)
     ctx.textAlign = "center"
     ctx.fillStyle = PAL[winner]["main"]
-    ctx.font = "800 %dpx %s" % (max(24, int(34 * min(1.0, cw / 600.0))), FONT)
-    ctx.fillText("WINNER!", W / 2, cy + ch * 0.24)
+    ctx.font = "800 %dpx %s" % (max(20, int(28 * scale)), FONT)
+    ctx.fillText("RACE OVER", W / 2, cy + 40)
 
-    if mode == "team" and teams:
-        tname = "Team A" if teams.get(winner, 0) == 0 else "Team B"
-        mate = [k for k, v in teams.items() if v == teams.get(winner) and k != winner]
-        sub_ = "  (%s + %s)" % (names[winner], names[mate[0]]) if mate else ""
-        label = tname + sub_
-    else:
-        label = names[winner]
-    ctx.fillStyle = "#eaf2ff"
-    ctx.font = "800 %dpx %s" % (max(17, int(26 * min(1.0, cw / 600.0))), FONT)
-    ctx.fillText(label, W / 2, cy + ch * 0.45)
-
-    _wrap("All four tokens are home.", W / 2, cy + ch * 0.60, cw - 40, 15,
-          "#cfe0ff")
+    ly = cy + 76
+    for i, c in enumerate(order):
+        nm = names.get(c, NAME[c])
+        if mode == "team" and teams:
+            nm += "  (A)" if teams.get(c, 0) == 0 else "  (B)"
+        ctx.textAlign = "left"
+        ctx.fillStyle = PAL[c]["main"]
+        ctx.font = "800 %dpx %s" % (max(13, int(17 * scale)), FONT)
+        ctx.fillText(_ordinal(i + 1), cx + pad + 6, ly)
+        ctx.fillStyle = "#eaf2ff"
+        ctx.font = "700 %dpx %s" % (max(13, int(17 * scale)), FONT)
+        ctx.fillText(nm, cx + pad + 66, ly)
+        ly += 32
 
     bw = min(210.0, (cw - 3 * pad) / 2.0)
-    by = cy + ch - 62
+    by = cy + ch - 56
     if net_on and not net_host:
-        # only the host can deal a new round
-        _button(cx + pad, by, bw, 46, "Waiting for host", False, size=13)
+        _button(cx + pad, by, bw, 44, "Waiting for host", False, size=13)
     else:
-        _button(cx + pad, by, bw, 46, "Play again", True)
-    _button(cx + cw - pad - bw, by, bw, 46, "Main menu", False)
-    _menu_hit = [("again", (cx + pad, by, bw, 46)),
-                 ("menu", (cx + cw - pad - bw, by, bw, 46))]
+        _button(cx + pad, by, bw, 44, "Play again", True)
+    _button(cx + cw - pad - bw, by, bw, 44, "Main menu", False)
+    _menu_hit = [("again", (cx + pad, by, bw, 44)),
+                 ("menu", (cx + cw - pad - bw, by, bw, 44))]
 
-
-# ---------------------------------------------------------------------------
-# Draw
-# ---------------------------------------------------------------------------
 def draw():
     if state == "mode":
         _draw_mode()
