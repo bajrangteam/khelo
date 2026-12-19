@@ -625,7 +625,13 @@ def _phys_prepare():
                 "wheel_r": v["wheel_r"],
                 "wheelbase": v["wheelbase"],
                 "max_speed": v["max_speed"],
-                "torque": max(80.0, v["drive"] / 18.0),
+                # torque has to grow with the level's gravity, or a heavy
+                # level (Volcano, 2100) leaves the car spinning at the start
+                "torque": max(80.0, v["drive"] / 18.0)
+                          * (_level()["gravity"] / 2000.0),
+                # Moon Base is low gravity - it was falling at the same rate
+                # as every other level
+                "gravity": _level()["gravity"],
             })
             p.reset(sx, sy, ang, stats)
             _phys_built_for = key
@@ -642,9 +648,16 @@ def _phys_spawn_props():
         return
     try:
         out = []
+        bridges = 0
         for ob in rocks:
             if ob.get("id") not in PHYS_IDS:
                 continue
+            # 195 planks cost a quarter of a desktop frame; a phone cannot
+            # carry that, and two bridges per level is plenty
+            if ob.get("id") == "bridge":
+                bridges += 1
+                if bridges > 2:
+                    continue
             kind = ob["id"]
             if kind == "crate":
                 out.append({"kind": kind, "x": ob["x"],
@@ -1010,7 +1023,10 @@ def update(dt):
     _cam += (target_cam - _cam) * min(1.0, dt * 6.0)
 
     # pan up smoothly on big jumps so the car stays in frame
-    target_cam_y = min(0.0, max(-CAM_UP_MAX, _car_y() - H * 0.56))
+    # it used to be min(0.0, ...), so the camera could only pan up. On the low
+    # stretches the car then sat below the canvas.
+    CAM_DOWN_MAX = 130.0
+    target_cam_y = min(CAM_DOWN_MAX, max(-CAM_UP_MAX, _car_y() - H * 0.56))
     _cam_y += (target_cam_y - _cam_y) * min(1.0, dt * 4.0)
 
 
@@ -1954,7 +1970,43 @@ def _demo_car(x, base):
 
 
 def _demo_icon(style, cx, base, w, h):
-    if style in ("rock", "boulder"):
+    # the seven obstacles the levels actually ship now - they had no icon at
+    # all, so the "new obstacle" intro showed a label and an empty space
+    if style == "crate":
+        ctx.fillStyle = "#a9702f"
+        ctx.fillRect(cx - w * 0.5, base - h, w, h)
+        ctx.strokeStyle = "#6f4517"
+        ctx.lineWidth = 2
+        ctx.strokeRect(cx - w * 0.5, base - h, w, h)
+        ctx.beginPath()
+        ctx.moveTo(cx - w * 0.5, base - h); ctx.lineTo(cx + w * 0.5, base)
+        ctx.moveTo(cx + w * 0.5, base - h); ctx.lineTo(cx - w * 0.5, base)
+        ctx.stroke()
+    elif style == "mine":
+        ctx.beginPath()
+        ctx.arc(cx, base - h * 0.5, w * 0.42, 0, 6.2832)
+        ctx.fillStyle = "#b83232"
+        ctx.fill()
+        ctx.fillStyle = "#2a1010"
+        for k in range(6):
+            a = k * 1.047
+            ctx.beginPath()
+            ctx.arc(cx + math.cos(a) * w * 0.19, base - h * 0.5 + math.sin(a) * w * 0.19,
+                    w * 0.06, 0, 6.2832)
+            ctx.fill()
+    elif style in ("plank", "seesaw", "boost", "trampoline"):
+        col = {"plank": "#8a5a2b", "seesaw": "#9c6a34",
+               "boost": "#3fa9e0", "trampoline": "#2f9e6a"}[style]
+        ctx.fillStyle = col
+        ctx.fillRect(cx - w * 0.5, base - h * 0.5, w, max(5.0, h * 0.35))
+    elif style == "bridge":
+        ctx.fillStyle = "#8a5a2b"
+        n = 6
+        for k in range(n):
+            px = cx - w * 0.5 + (w / n) * k
+            sag = math.sin((k + 0.5) / n * math.pi) * h * 0.45
+            ctx.fillRect(px, base - h * 0.5 + sag, w / n - 2, 5)
+    elif style in ("rock", "boulder"):
         ctx.fillStyle = "#8b939f" if style == "rock" else "#79828f"
         ctx.beginPath()
         ctx.moveTo(cx - w, base)

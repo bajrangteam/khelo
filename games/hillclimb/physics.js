@@ -109,6 +109,10 @@
     if (!ok()) return false;
     if (stats) {
       carStats = typeof stats === "string" ? JSON.parse(stats) : stats;
+      // the level says how heavy its gravity is; Box2D was on a fixed -16
+      if (carStats.gravity && WORLD) {
+        WORLD.setGravity(planck.Vec2(0, -carStats.gravity / PPM));
+      }
     }
     buildCar(x, y, angle || 0);
     return true;
@@ -169,8 +173,26 @@
   //   markcastle/fliprunner       - planks that shake and fall
   // Every one is an ordinary Box2D body or joint, so the car really hits it.
   // -------------------------------------------------------------------------
-  var props = [];            // { body, kind, w, h, r, dead, shake }
+  var props = [];            // { body, kind, w, h, r, dead, anchors }
+  var propByBody = new Map();
   var events = [];           // things that happened this frame, for the game
+
+  // Every body a prop owns, including the anchors a jointed prop hangs from.
+  // Those were never destroyed, so each run left them in the world for ever.
+  function forgetProp(p) {
+    if (propByBody.get(p.body) === p) propByBody.delete(p.body);
+    (p.anchors || []).forEach(function (b) {
+      try { WORLD.destroyBody(b); } catch (e) {}
+    });
+  }
+
+  function removeProp(p) {
+    p.dead = true;
+    forgetProp(p);
+    try { WORLD.destroyBody(p.body); } catch (e) {}
+    var i = props.indexOf(p);
+    if (i >= 0) props.splice(i, 1);
+  }
 
   function addProp(spec) {
     if (!WORLD) return null;
@@ -191,6 +213,7 @@
         restitution: 0.15,
       });
       props.push({ body: body, kind: kind, r: r * PPM, dead: false });
+      propByBody.set(body, props[props.length - 1]);
 
     } else if (kind === "crate") {
       // a box that breaks: the fixture is destroyed on a hard enough hit
@@ -205,6 +228,7 @@
       var p = { body: body, kind: kind, w: hw * 2 * PPM, h: hh * 2 * PPM,
                 dead: false, fx: fx };
       props.push(p);
+      propByBody.set(body, p);
 
     } else if (kind === "mine") {
       body = WORLD.createBody({ position: planck.Vec2(x / PPM, -y / PPM) });
@@ -212,17 +236,21 @@
         isSensor: true,   // it does not block the car, it goes off
       });
       props.push({ body: body, kind: kind, r: 0.34 * PPM, dead: false });
+      propByBody.set(body, props[props.length - 1]);
 
     } else if (kind === "plank") {
       // fliprunner: touch it and it shakes, then the bolt gives way
       var pw = (spec.w || 120) / PPM / 2;
-      body = WORLD.createDynamicBody({
+      // createDynamicBody overwrites def.type, so a "static" plank was really
+      // dynamic and dropped to the ground the moment it spawned
+      body = WORLD.createBody({
         position: planck.Vec2(x / PPM, -y / PPM),
         type: "static",
       });
       body.createFixture(planck.Box(pw, 0.09), { friction: 1.0 });
       props.push({ body: body, kind: kind, w: pw * 2 * PPM, h: 8,
-                   dead: false, shake: 0, fall: false });
+                   dead: false });
+      propByBody.set(body, props[props.length - 1]);
 
     } else if (kind === "seesaw") {
       // hapless-wheels: a plank on one revolute joint in the middle
@@ -235,7 +263,9 @@
       body.createFixture(planck.Box(sw, 0.10), { density: 1.0, friction: 1.0 });
       WORLD.createJoint(planck.RevoluteJoint({}, pivot, body,
                         body.getPosition()));
-      props.push({ body: body, kind: kind, w: sw * 2 * PPM, h: 9, dead: false });
+      props.push({ body: body, kind: kind, w: sw * 2 * PPM, h: 9, dead: false,
+                   anchors: [pivot] });
+      propByBody.set(body, props[props.length - 1]);
 
     } else if (kind === "trampoline") {
       // a plank on a spring: land on it and it throws you back
@@ -256,7 +286,9 @@
         frequencyHz: 5.5, dampingRatio: 0.25,
         length: 0.001,
       }, anchor, body));
-      props.push({ body: body, kind: kind, w: tw * 2 * PPM, h: 8, dead: false });
+      props.push({ body: body, kind: kind, w: tw * 2 * PPM, h: 8, dead: false,
+                   anchors: [anchor] });
+      propByBody.set(body, props[props.length - 1]);
 
     } else if (kind === "rock") {
       // a boulder is a static polygon: solid, unclimbable, and it is part of
@@ -270,6 +302,7 @@
       ]), { friction: 1.0 });
       props.push({ body: body, kind: "rock", w: rw * 2 * PPM, h: rh * PPM,
                    dead: false });
+      propByBody.set(body, props[props.length - 1]);
 
     } else if (kind === "log") {
       // a fallen log rolls when the car hits it
@@ -282,15 +315,17 @@
         density: 1.1, friction: 1.2, restitution: 0.05,
       });
       props.push({ body: body, kind: "log", r: lr * PPM, dead: false });
+      propByBody.set(body, props[props.length - 1]);
 
     } else if (kind === "bridge") {
       // annapurnageeks/rattletrap: a rope bridge is a row of plank bodies
       // linked by revolute joints, pinned at both ends. It sags, it swings,
       // and a heavy landing makes it dance.
-      var planks = Math.max(6, Math.round((spec.w || 340) / 34));
+      var planks = Math.max(5, Math.min(10, Math.round((spec.w || 340) / 44)));
       var span = (spec.w || 340) / PPM;
       var seg = span / planks;
       var prev = null;
+      var bridgeAnchors = [];
       for (var i = 0; i < planks; i++) {
         var t = (i + 0.5) / planks;
         var bx = (x / PPM) - span / 2 + seg * (i + 0.5);
@@ -306,6 +341,7 @@
         if (i === 0) {
           // the far end is bolted to the world
           var anchor = WORLD.createBody({ position: plankBody.getPosition() });
+          bridgeAnchors.push(anchor);
           WORLD.createJoint(planck.RevoluteJoint({}, anchor, plankBody,
                             plankBody.getPosition()));
         } else {
@@ -314,11 +350,13 @@
         }
         if (i === planks - 1) {
           var anchor2 = WORLD.createBody({ position: plankBody.getPosition() });
+          bridgeAnchors.push(anchor2);
           WORLD.createJoint(planck.RevoluteJoint({}, anchor2, plankBody,
                             plankBody.getPosition()));
         }
         props.push({ body: plankBody, kind: "plank", w: seg * PPM, h: 8,
-                     dead: false });
+                     dead: false, anchors: bridgeAnchors });
+        propByBody.set(plankBody, props[props.length - 1]);
         prev = plankBody;
       }
 
@@ -327,15 +365,18 @@
       body.createFixture(planck.Box((spec.w || 90) / PPM / 2, 0.12),
                          { isSensor: true });
       props.push({ body: body, kind: kind, w: (spec.w || 90), h: 12, dead: false });
+      propByBody.set(body, props[props.length - 1]);
     }
     return body;
   }
 
   function buildProps(list) {
     props.forEach(function (p) {
+      forgetProp(p);
       try { if (p.body) WORLD.destroyBody(p.body); } catch (e) {}
     });
     props = [];
+    propByBody = new Map();
     events = [];
     // a JSON string, because a Python list arrives as a PyProxy and its
     // entries are not plain objects here
@@ -375,11 +416,27 @@
       WORLD.on("begin-contact", function (contact) {
         var a = contact.getFixtureA().getBody();
         var b = contact.getFixtureB().getBody();
-        var mine = null, crate = null;
-        props.forEach(function (p) {
-          if (p.body === a) { if (p.kind === "mine") mine = p; if (p.kind === "crate") crate = p; }
-          if (p.body === b) { if (p.kind === "mine") mine = p; if (p.kind === "crate") crate = p; }
+        var carB = car ? car.chassis : null;
+        var isCar = (a === carB || b === carB);
+        var mine = null, crate = null, boost = null;
+        // a Map, not a scan: with 200 props and hundreds of contacts a step
+        // the old forEach made this quadratic
+        var pa = propByBody.get(a), pb = propByBody.get(b);
+        [pa, pb].forEach(function (p) {
+          if (!p) return;
+          if (p.kind === "mine") mine = p;
+          if (p.kind === "crate") crate = p;
+          if (p.kind === "boost") boost = p;
         });
+        if (!isCar) return;          // props touching props do nothing to the player
+        if (boost && !boost.dead) {
+          var cb = car.chassis;
+          var fwd = cb.getWorldVector(planck.Vec2(1, 0));
+          cb.applyLinearImpulse(planck.Vec2(fwd.x * 6, fwd.y * 6),
+                                cb.getWorldCenter(), true);
+          events.push({ kind: "boost", x: boost.body.getPosition().x * PPM,
+                        y: -boost.body.getPosition().y * PPM });
+        }
         if (mine && !mine.dead) {
           mine.dead = true;
           events.push({ kind: "mine", x: mine.body.getPosition().x * PPM,
@@ -393,9 +450,11 @@
           var ov = other.getLinearVelocity();
           var rel = Math.hypot(v.x - ov.x, v.y - ov.y);
           if (rel > 4.5) {
-            crate.dead = true;
-            events.push({ kind: "crate", x: crate.body.getPosition().x * PPM,
-                          y: -crate.body.getPosition().y * PPM });
+            var at = crate.body.getPosition();
+            events.push({ kind: "crate", x: at.x * PPM, y: -at.y * PPM });
+            // it used to keep colliding: the flag hid the drawing but the
+            // fixture stayed, so you hit an invisible wall
+            removeProp(crate);
           }
         }
       });
