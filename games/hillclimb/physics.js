@@ -78,7 +78,7 @@
       position: planck.Vec2(cx, cy),
       angle: angle || 0,        // lie flat on the slope instead of dropping in
       linearDamping: 0.02,
-      angularDamping: 0.6,
+      angularDamping: 3.2,       // resist the wheelie that flipped the car
     });
     chassis.createFixture(planck.Box(halfBase + 0.36, 0.34), {
       density: 1.0, friction: 0.4, restitution: 0.05,
@@ -108,7 +108,9 @@
       frequencyHz: 4.2, dampingRatio: 0.7,
     }, chassis, rear, rear.getPosition(), planck.Vec2(0, 1)));
     var jf = WORLD.createJoint(planck.WheelJoint({
-      motorSpeed: 0, maxMotorTorque: torque, enableMotor: true,
+      // the front wheel free-rolls: driving both at full torque doubled the
+      // pull and flipped the car over backwards
+      motorSpeed: 0, maxMotorTorque: 0, enableMotor: false,
       frequencyHz: 4.2, dampingRatio: 0.7,
     }, chassis, front, front.getPosition(), planck.Vec2(0, 1)));
 

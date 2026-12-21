@@ -649,7 +649,8 @@ def _phys_prepare():
                 # the car stalled on the first real hill at x~640 and rolled
                 # back down: /18 gave it about 119, which is not enough to haul
                 # the chassis up a slope. /7 roughly doubles it.
-                "torque": max(140.0, v["drive"] / 7.0)
+                # enough to climb, not enough to wheelie over backwards
+                "torque": max(110.0, v["drive"] / 11.0)
                           * (_level()["gravity"] / 2000.0),
                 # Moon Base is low gravity - it was falling at the same rate
                 # as every other level
@@ -740,6 +741,34 @@ def _phys_events():
             _sound("coin")
 
 
+_flip_t = 0.0
+
+
+def _check_flip(dt):
+    """
+    Upside down for over a second is a crash, not a puzzle.
+
+    The car used to flip on a bump, land on its roof and stay there - the run
+    never ended, so the only way out was the menu.
+    """
+    global _flip_t
+    if not _phys_ok or screen != "playing" or over_reason:
+        _flip_t = 0.0
+        return
+    try:
+        a = abs(_car_angle()) * 57.3
+    except Exception:
+        return
+    upside = 100.0 < (a % 360.0) < 260.0
+    if upside:
+        _flip_t += dt
+        if _flip_t > 1.1:
+            _flip_t = 0.0
+            _finish("You flipped!")
+    else:
+        _flip_t = 0.0
+
+
 def _phys_substep(dt, throttle):
     """One frame of Box2D. False means fall back to the built-in solver."""
     global _phys_ok
@@ -765,6 +794,8 @@ def _phys_substep(dt, throttle):
 
 
 def _substep(dt, throttle):
+    # the flip test belongs to both solvers, so it runs before either returns
+    _check_flip(dt)
     if _phys_substep(dt, throttle):
         _phys_events()
         return
