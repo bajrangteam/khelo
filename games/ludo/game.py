@@ -425,16 +425,16 @@ auto_move_t = -1.0
 # The die is not fair. A 6 is twice as likely as a plain number, 1 and 4 are a
 # little likelier than the rest, and 2, 3 and 5 share what is left equally:
 #     6 -> 30%,  1 -> 15%,  4 -> 15%,  2, 3, 5 -> 13.33% each
-# A fair die. It used to be weighted - 6 came up 30% of the time, 1 and 4
-# 15% - and nothing told the player. Players who find out a board game's die is
-# loaded stop trusting the whole game, so it is honest now.
+# The die is weighted on purpose, and the user wants it kept that way:
+# 6 -> 30%, 1 and 4 -> 15%, 2, 3 and 5 -> 13.33% each. It makes a six a little
+# more likely, which keeps a game moving.
 DICE_PCT = {
-    1: 100.0 / 6.0,
-    2: 100.0 / 6.0,
-    3: 100.0 / 6.0,
-    4: 100.0 / 6.0,
-    5: 100.0 / 6.0,
-    6: 100.0 / 6.0,
+    1: 15.0,
+    2: 40.0 / 3.0,
+    3: 40.0 / 3.0,
+    4: 15.0,
+    5: 40.0 / 3.0,
+    6: 30.0,
 }
 
 

@@ -391,16 +391,19 @@ check("tapping the die rolls", game.rolling > 0 or not game.can_roll)
 settle()
 check("the roll resolves into moves or a pass", game.can_roll or game.moves)
 
-# --- the die is fair --------------------------------------------------------
+# --- the weighted die -------------------------------------------------------
 print()
-print("--- the die is fair ---")
-# It used to be loaded: 6 came up 30% of the time, 1 and 4 15%. Players who
-# find that out stop trusting the game, so every face is equal now.
+print("--- the die is weighted ---")
 check("the weights add up to 100%", abs(sum(game.DICE_PCT.values()) - 100.0) < 1e-9)
-check("no face is favoured",
-      len(set(round(v, 6) for v in game.DICE_PCT.values())) == 1)
-check("every face is one sixth",
-      all(abs(v - 100.0 / 6.0) < 1e-9 for v in game.DICE_PCT.values()))
+check("a six is the likeliest face",
+      max(game.DICE_PCT, key=lambda f: game.DICE_PCT[f]) == 6)
+check("one and four come next",
+      sorted(game.DICE_PCT, key=lambda f: -game.DICE_PCT[f])[:3] == [6, 1, 4])
+check("six is at least twice as likely as a plain number",
+      game.DICE_PCT[6] >= 2 * game.DICE_PCT[2])
+check("two, three and five share the rest equally",
+      game.DICE_PCT[2] == game.DICE_PCT[3] == game.DICE_PCT[5]
+      and abs(3 * game.DICE_PCT[2] - 40.0) < 1e-9)
 
 import random as _random
 game._rng = _random.Random(11)
@@ -414,8 +417,7 @@ for _f in sorted(game.DICE_PCT):
     _got = 100.0 * _counts[_f] / _N
     check("face %d lands near %.2f%% (got %.2f%%)" % (_f, game.DICE_PCT[_f], _got),
           abs(_got - game.DICE_PCT[_f]) < 1.2)
-check("no face beats another over 60,000 rolls",
-      max(_counts.values()) < min(_counts.values()) * 1.12)
+check("a six really does beat a two", _counts[6] > _counts[2] * 1.9)
 
 # --- regression: the turn message was written to a local and thrown away ---
 print()
