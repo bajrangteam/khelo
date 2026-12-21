@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="A Flappy-Bird-style flyer. Tap to flap, dodge the pipes, and chase a best score that gets saved.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Fly", "url": "https://bajrangteam.github.io/khelo/games/fly/", "description": "A Flappy-Bird-style flyer. Tap to flap, dodge the pipes, and chase a best score that gets saved.", "genre": "Arcade", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=76">
+  <link rel="stylesheet" href="style.css?v=77">
 </head>
 <body data-orient="portrait">
   <main class="stage">
@@ -55,6 +55,11 @@
       </div>
     </div>
   </main>
+
+  <section class="about">
+    <h1>Khelo Fly</h1>
+    <p>A one-button flyer. Tap to climb, let go to dive, and thread the gaps without touching the walls.</p>
+  </section>
 
   <!-- Pyodide turns Python into WebAssembly so the game runs with no server. -->
   <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
@@ -223,10 +228,10 @@
   </script>
 
   <script type="module">
-    import { mountChip } from "../../auth.js?v=76";
+    import { mountChip } from "../../auth.js?v=77";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
   </script>
-  <script type="module" src="../../invite-popup.js?v=76"></script>
+  <script type="module" src="../../invite-popup.js?v=77"></script>
 </body>
 </html>

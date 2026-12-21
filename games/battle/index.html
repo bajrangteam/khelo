@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Battleground", "url": "https://bajrangteam.github.io/khelo/games/battle/", "description": "A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.", "genre": "Battle royale", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=76">
+  <link rel="stylesheet" href="style.css?v=77">
   <script type="importmap">
   {
     "imports": {
@@ -96,6 +96,11 @@
     </div>
   </main>
 
+  <section class="about">
+    <h1>Khelo Battleground</h1>
+    <p>A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills, collect health and stay inside the closing blue zone. Only real players - no bots. Open a room, share the code and fight.</p>
+  </section>
+
   <script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
   <script type="module">
     // Talking in the room. Declared here, at the top of the module, so every
@@ -106,7 +111,7 @@
     // can reach it. It used to sit inside another function, where the room
     // could not see it at all - and the try/catch hid that completely.
     function chatOpen(code, host, nm) {
-      import("../../room-chat.js?v=76").then(function (M) {
+      import("../../room-chat.js?v=77").then(function (M) {
         RoomChat = M;
         try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
         return M.open(code, host, nm);
@@ -122,12 +127,12 @@
       });
     }
     window.__kheloChatOpen = chatOpen;   // so the room path can be checked
-    import("../../room-chat.js?v=76").then(function (M) {
+    import("../../room-chat.js?v=77").then(function (M) {
       RoomChat = M;
       try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
     }).catch(function () {});
     import * as THREE from 'three';
-    import * as MP from "./mp.js?v=76";
+    import * as MP from "./mp.js?v=77";
 
     /* ==================================================================
        Sound - all synthesised, no audio files
@@ -1734,7 +1739,7 @@
   </script>
 
   <script type="module">
-    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=76";
+    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=77";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 
@@ -1746,6 +1751,6 @@
     window.kheloSignIn = () => signIn();
     window.kheloUser = () => user();
   </script>
-  <script type="module" src="../../invite-popup.js?v=76"></script>
+  <script type="module" src="../../invite-popup.js?v=77"></script>
 </body>
 </html>

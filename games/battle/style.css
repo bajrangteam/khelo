@@ -320,3 +320,27 @@ html.fs-on #hud { border-radius: 0; }
 .auth-name { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 420px) { .auth-name { display: none; } }
+
+/* ---------------------------------------------------------------------------
+   The text below the game.
+
+   The page is a canvas, so Google saw only 80-113 words of real text on a
+   game page - almost nothing to rank. This section is honest content a reader
+   can use, and the game above it is untouched: main keeps its 100dvh height,
+   the page just scrolls to reach this.
+   --------------------------------------------------------------------------- */
+body { overflow-y: auto; }
+.about {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 28px 20px 56px;
+  color: var(--ink, #f6ece0);
+  font-size: 15px;
+  line-height: 1.65;
+}
+.about h1 {
+  font-size: 22px;
+  margin: 0 0 10px;
+  letter-spacing: 0.01em;
+}
+.about p { margin: 0; opacity: 0.82; }
