@@ -30,7 +30,10 @@ W, H = 900, 560
 canvas = js.document.getElementById("game")
 DPR = 1.0
 try:
-    DPR = float(js.devicePixelRatio or 1.0)
+    # quality.js lowers this on a weak phone: a DPR-2 canvas is four times
+    # the pixels to fill every frame
+    _cap = float(getattr(js, 'KHELO_DPR', 0) or 2.0)
+    DPR = min(_cap, float(js.devicePixelRatio or 1.0))
 except Exception:
     DPR = 1.0
 DPR = min(max(DPR, 1.0), 2.0)

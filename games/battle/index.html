@@ -28,7 +28,8 @@
   <meta name="twitter:description" content="A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Battleground", "url": "https://bajrangteam.github.io/khelo/games/battle/", "description": "A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.", "genre": "Battle royale", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=78">
+  <link rel="stylesheet" href="style.css?v=79">
+  <script src="../../quality.js?v=1"></script>
   <script type="importmap">
   {
     "imports": {
@@ -111,7 +112,7 @@
     // can reach it. It used to sit inside another function, where the room
     // could not see it at all - and the try/catch hid that completely.
     function chatOpen(code, host, nm) {
-      import("../../room-chat.js?v=78").then(function (M) {
+      import("../../room-chat.js?v=79").then(function (M) {
         RoomChat = M;
         try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
         return M.open(code, host, nm);
@@ -127,12 +128,12 @@
       });
     }
     window.__kheloChatOpen = chatOpen;   // so the room path can be checked
-    import("../../room-chat.js?v=78").then(function (M) {
+    import("../../room-chat.js?v=79").then(function (M) {
       RoomChat = M;
       try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
     }).catch(function () {});
     import * as THREE from 'three';
-    import * as MP from "./mp.js?v=78";
+    import * as MP from "./mp.js?v=79";
 
     /* ==================================================================
        Sound - all synthesised, no audio files
@@ -279,35 +280,46 @@
       WORLD = { w, h, water };
       const cellX = w / nx, cellZ = h / nz;
 
-      const pos = new Float32Array(nx * nz * 3);
-      const col = new Float32Array(nx * nz * 3);
+      // Draw every STEP-th height. The physics keeps the full grid, so the
+      // ground you stand on is unchanged - the picture just has a quarter of
+      // the triangles. A cheap phone felt every one of the 55,600.
+      const STEP = (window.KHELO_LOW || nx > 140) ? 2 : 1;
+      const dx = Math.max(1, Math.round(nx / STEP));
+      const dz = Math.max(1, Math.round(nz / STEP));
+      const sxi = (i) => Math.min(nx - 1, Math.round(i * nx / dx));
+      const szj = (j) => Math.min(nz - 1, Math.round(j * nz / dz));
+
+      const pos = new Float32Array(dx * dz * 3);
+      const col = new Float32Array(dx * dz * 3);
       const tmp = new THREE.Color();
-      for (let j = 0; j < nz; j++) {
-        for (let i = 0; i < nx; i++) {
-          const k = j * nx + i;
-          const hh = heights[k];
-          pos[k * 3] = (i + 0.5) * cellX;
+      for (let j = 0; j < dz; j++) {
+        const sj = szj(j);
+        for (let i = 0; i < dx; i++) {
+          const si = sxi(i);
+          const k = j * dx + i;
+          const hh = heights[sj * nx + si];
+          pos[k * 3] = (si + 0.5) * cellX;
           pos[k * 3 + 1] = hh;
-          pos[k * 3 + 2] = (j + 0.5) * cellZ;
+          pos[k * 3 + 2] = (sj + 0.5) * cellZ;
           tmp.copy(terrainColour(hh, water));
-          tmp.multiplyScalar(0.88 + 0.26 * hash01(i, j));
+          tmp.multiplyScalar(0.88 + 0.26 * hash01(si, sj));
           // steep ground sits in its own shade, so hills read as hills
-          const hL = heights[j * nx + Math.max(0, i - 1)];
-          const hR = heights[j * nx + Math.min(nx - 1, i + 1)];
-          const hD = heights[Math.max(0, j - 1) * nx + i];
-          const hU = heights[Math.min(nz - 1, j + 1) * nx + i];
+          const hL = heights[sj * nx + Math.max(0, si - 1)];
+          const hR = heights[sj * nx + Math.min(nx - 1, si + 1)];
+          const hD = heights[Math.max(0, sj - 1) * nx + si];
+          const hU = heights[Math.min(nz - 1, sj + 1) * nx + si];
           const slope = (Math.abs(hR - hL) + Math.abs(hU - hD)) / (2 * cellX);
           tmp.multiplyScalar(1.0 - Math.min(0.30, slope * 0.55));
           // wide, slow patches, so a field is not one flat green
           tmp.multiplyScalar(0.93 + 0.11 * (0.5 + 0.5 * Math.sin(
-            i * 0.078 + j * 0.053 + 1.7)));
+            si * 0.078 + sj * 0.053 + 1.7)));
           col[k * 3] = tmp.r; col[k * 3 + 1] = tmp.g; col[k * 3 + 2] = tmp.b;
         }
       }
       const idx = [];
-      for (let j = 0; j < nz - 1; j++) {
-        for (let i = 0; i < nx - 1; i++) {
-          const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+      for (let j = 0; j < dz - 1; j++) {
+        for (let i = 0; i < dx - 1; i++) {
+          const a = j * dx + i, b = a + 1, c = a + dx, d = c + 1;
           idx.push(a, c, b, b, c, d);
         }
       }
@@ -1302,7 +1314,7 @@
     function resizeAll() {
       const { w, h } = cssSize();
       if (!w || !h) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.KHELO_DPR || 2, window.devicePixelRatio || 1);
       gameCanvas.style.width = w + "px";
       gameCanvas.style.height = h + "px";
       hudCanvas.style.width = w + "px";
@@ -1742,7 +1754,7 @@
   </script>
 
   <script type="module">
-    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=78";
+    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=79";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 
@@ -1754,6 +1766,6 @@
     window.kheloSignIn = () => signIn();
     window.kheloUser = () => user();
   </script>
-  <script type="module" src="../../invite-popup.js?v=78"></script>
+  <script type="module" src="../../invite-popup.js?v=79"></script>
 </body>
 </html>
