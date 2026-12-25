@@ -16,7 +16,7 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="shortcut icon" href="favicon-48.png">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <link rel="stylesheet" href="style.css?v=79">
+  <link rel="stylesheet" href="style.css?v=80">
   <script src="./quality.js?v=1"></script>
 </head>
 <body>
@@ -103,11 +103,11 @@
 
   <script type="module">
     import { init, user, onAuth, signIn, mountChip, cachedUsername, findPlayer,
-             ensurePlayerId } from "./auth.js?v=79";
+             ensurePlayerId } from "./auth.js?v=80";
     import { listFriends, listRequests, listInvites, listSent, sendRequest,
              acceptRequest, rejectRequest, removeFriend, inviteToRoom, dismissInvite,
              gameOfRoom,
-             setPresence, watch } from "./friends.js?v=79";
+             setPresence, watch } from "./friends.js?v=80";
 
 
     mountChip(document.getElementById("auth-slot"), { link: "profile.html" });
@@ -403,6 +403,8 @@
     init().catch(() => {});
     paint(user());
   </script>
-  <script type="module" src="./invite-popup.js?v=79"></script>
+  <script type="module" src="./invite-popup.js?v=80"></script>
+
+  <script>if ("serviceWorker" in navigator) { navigator.serviceWorker.register("./sw.js").catch(function () {}); }</script>
 </body>
 </html>
