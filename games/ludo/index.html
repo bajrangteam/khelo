@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="The classic board game - 2, 3 or 4 players, or 2 against 2. Twelve house rules, six presets, colour-blind friendly marks and online rooms with a code.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Ludo", "url": "https://bajrangteam.github.io/khelo/games/ludo/", "description": "The classic board game - 2, 3 or 4 players, or 2 against 2. Twelve house rules, six presets, colour-blind friendly marks and online rooms with a code.", "genre": "Ludo", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=77">
+  <link rel="stylesheet" href="style.css?v=78">
   <script type="importmap">
   {
     "imports": {
@@ -341,7 +341,7 @@
     // called a function it could not see, and the try/catch hid the error.
     var RoomChat = null;
     function chatOpen(code, host, nm) {
-      import("../../room-chat.js?v=77").then(function (M) {
+      import("../../room-chat.js?v=78").then(function (M) {
         RoomChat = M;
         try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
         return M.open(code, host, nm);
@@ -430,7 +430,7 @@
     async function mpLoad() {
       if (!MP) {
         try {
-          MP = await import("./mp.js?v=77");
+          MP = await import("./mp.js?v=78");
         } catch (e) {
           throw new Error("Could not load multiplayer. Check your internet " +
                           "connection and try again.");
@@ -1082,7 +1082,7 @@
     // function below can see it - it used to live inside one function, and the
     // room code that tried to open the chat could not reach it at all.
     let RoomChat = null;
-    import("../../room-chat.js?v=77").then(function (M) {
+    import("../../room-chat.js?v=78").then(function (M) {
       RoomChat = M;
       try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
     }).catch(function () {});
@@ -1287,7 +1287,7 @@
 
   <script type="module">
     import { mountChip, recordGame, signedIn, signIn, user, cachedUsername }
-      from "../../auth.js?v=77";
+      from "../../auth.js?v=78";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 
@@ -1302,7 +1302,7 @@
 
     // friends.js keeps a heartbeat so friends can see who is around, and the
     // room they are sitting in
-    import("../../friends.js?v=77").then((F) => {
+    import("../../friends.js?v=78").then((F) => {
       window.kheloFriends = F;
       window.kheloSetPresence = (room) => F.setPresence(room).catch(() => {});
       let saved = "";
@@ -1310,6 +1310,6 @@
       F.setPresence(saved).catch(() => {});
     }).catch(() => {});
   </script>
-  <script type="module" src="../../invite-popup.js?v=77"></script>
+  <script type="module" src="../../invite-popup.js?v=78"></script>
 </body>
 </html>

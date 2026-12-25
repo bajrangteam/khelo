@@ -28,7 +28,7 @@
   <meta name="twitter:description" content="A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.">
   <meta name="twitter:image" content="https://bajrangteam.github.io/khelo/og-image.png">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "VideoGame", "name": "Khelo Battleground", "url": "https://bajrangteam.github.io/khelo/games/battle/", "description": "A 3D third-person battle royale on a map shaped like India. Drop from a plane, run the hills and stay inside the closing blue zone.", "genre": "Battle royale", "applicationCategory": "Game", "operatingSystem": "Any (web browser)", "inLanguage": "en", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "INR"}, "isPartOf": {"@type": "WebSite", "name": "Khelo", "url": "https://bajrangteam.github.io/khelo/"}, "publisher": {"@type": "Organization", "name": "Khelo", "logo": "https://bajrangteam.github.io/khelo/favicon-192.png"}, "image": "https://bajrangteam.github.io/khelo/og-image.png"}</script>
-  <link rel="stylesheet" href="style.css?v=77">
+  <link rel="stylesheet" href="style.css?v=78">
   <script type="importmap">
   {
     "imports": {
@@ -111,7 +111,7 @@
     // can reach it. It used to sit inside another function, where the room
     // could not see it at all - and the try/catch hid that completely.
     function chatOpen(code, host, nm) {
-      import("../../room-chat.js?v=77").then(function (M) {
+      import("../../room-chat.js?v=78").then(function (M) {
         RoomChat = M;
         try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
         return M.open(code, host, nm);
@@ -127,12 +127,12 @@
       });
     }
     window.__kheloChatOpen = chatOpen;   // so the room path can be checked
-    import("../../room-chat.js?v=77").then(function (M) {
+    import("../../room-chat.js?v=78").then(function (M) {
       RoomChat = M;
       try { M.attach(document.getElementById("rc-slot")); } catch (e) {}
     }).catch(function () {});
     import * as THREE from 'three';
-    import * as MP from "./mp.js?v=77";
+    import * as MP from "./mp.js?v=78";
 
     /* ==================================================================
        Sound - all synthesised, no audio files
@@ -438,10 +438,11 @@
       // ---- 14. grass tufts, so the ground is not bare ----
       const tuftGeo = new THREE.ConeGeometry(0.55, 1.7, 3);
       const tuftMat = new THREE.MeshLambertMaterial({ color: 0x4f9455 });
-      const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, 4600);
+      const TUFTS = 1400;
+      const tufts = new THREE.InstancedMesh(tuftGeo, tuftMat, TUFTS);
       const grnd = rngFactory(777);
       let tp = 0, tguard = 0;
-      while (tp < 4600 && tguard < 4600 * 24) {
+      while (tp < TUFTS && tguard < TUFTS * 24) {
         tguard++;
         const x = grnd() * w, z = grnd() * h;
         const gx = Math.min(nx - 1, Math.floor(x / cellX));
@@ -1476,7 +1477,9 @@
        Boot
        ================================================================== */
     function initThree() {
-      renderer = new THREE.WebGLRenderer({ canvas: gameCanvas, antialias: true });
+      // antialias costs a full extra pass of per-pixel work, and a phone GPU
+      // feels it more than anything else in this scene
+      renderer = new THREE.WebGLRenderer({ canvas: gameCanvas, antialias: false });
       renderer.setPixelRatio(1);
       renderer.setSize(cssSize().w || 800, cssSize().h || 500, false);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1739,7 +1742,7 @@
   </script>
 
   <script type="module">
-    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=77";
+    import { mountChip, recordGame, signedIn, signIn, user } from "../../auth.js?v=78";
     mountChip(document.getElementById("auth-slot"),
               { link: "../../profile.html" });
 
@@ -1751,6 +1754,6 @@
     window.kheloSignIn = () => signIn();
     window.kheloUser = () => user();
   </script>
-  <script type="module" src="../../invite-popup.js?v=77"></script>
+  <script type="module" src="../../invite-popup.js?v=78"></script>
 </body>
 </html>
